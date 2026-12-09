@@ -20,3 +20,9 @@ The mod is already installed. Write what happened in the "Result" column (a word
 When you're done, tell me "**PLAYTEST-0 done**" plus anything that looked wrong. I'll read the mod's log and back up your new save file.
 
 **If the game won't start or crashes:** tell me. You can always play without the mod — I'll remove it in seconds and the game is checked back to stock automatically.
+
+## Results — 2026-12-08 (user, flat screen)
+User report: "green square showed and everything worked" — items 1–7 pass, nothing odd reported.
+Log (21:27): known build, ACTIVE, device hooked, marker drawn every frame (11,260 frames in first 10 s), 0 warnings/errors. No Windows crash events for the game. Clean quit.
+First save created: `%APPDATA%\WB Games\LEGO® Harry Potter™\SavedGames\Slot1\` — backed up to `backups\saves\2026-12-08_213220_after-playtest-0\`.
+Verdict: **Stage 0 passed.** No bugs logged.

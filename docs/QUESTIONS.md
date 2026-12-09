@@ -16,7 +16,8 @@ Answer 2026-12-08: imports xinput1_3 (and DirectInput8). Confirm in Stage 3 when
 Why: higher is smoother but wireless adds load. Ask after the first stereo test.
 Default: 72 Hz.
 
-### Q-005 — Where are the save games?
+### Q-005 — Where are the save games? — ANSWERED
+Answer 2026-12-08: `%APPDATA%\WB Games\LEGO® Harry Potter™\SavedGames\Slot1\`. Backed up after PLAYTEST-0; `tools\backup_saves.ps1` repeats it.
 Why: back them up before camera hooks. Internal: find on disk.
 Default: find it ourselves.
 Note 2026-12-08: game launched; settings live in `%APPDATA%\WB Games\LEGO® Harry Potter™\`. No save yet — back up after PLAYTEST-0 (user starts a New Game there).
