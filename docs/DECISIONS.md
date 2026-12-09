@@ -34,3 +34,10 @@ Found: the exe's `.text` section is encrypted on disk (entropy 8.00) and the ent
 Chose: all code analysis happens at runtime from inside our mod (hooks, hardware watchpoints, register/stack capture), after Steam's own normal start-up. We do not run unpackers (e.g. Steamless), do not write a decrypted image to disk, and do not patch or bypass the DRM.
 Why: the skill and project rules forbid defeating/evading DRM; this approach is equivalent to what the d3d9 proxy already does and keeps the game files stock.
 Cost: no static decompilation — slower recon; hook points are found by observation and then located by code-byte signatures at runtime.
+
+### D-006 — Developer test shortcuts: button injection + game-clock fast-forward
+Date: 2026-12-08  Stage: 1
+Problem: every in-game test sat through ~3 min of menus + the opening cutscene. Skipping was tried with gamepad Start, Back, A, B, held Start, and keyboard Enter — none skipped this cutscene, and no source online names a skip control.
+Chose: two developer-only flags, both off by default. `dev.input_inject` (gamepad hook on xinput1_3; trigger file `lhpvr_press` plays a button script — works with the game window in the background; it is also the start of the Stage 3 controller path). `dev.fast_forward` + `dev.time_scale` (scales QueryPerformanceCounter/GetTickCount, hot-reloadable). `tools\dev_run.ps1` combines them: closed game → Leaky Cauldron gameplay in 38 s, hands-free, twice in a row.
+Rails: never enabled for headset play (a scaled clock would also speed up head tracking); the dev script resets the speed to 1 once gameplay is reached; the user's save is only loaded, never written (checked: timestamp unchanged).
+Bonus finding: BuildView's camera pattern tells game states apart — title ~11 calls/5 cameras, menus 16/7, loading 16/10, cutscene 14/7, gameplay 26/20 (HUD portraits add cameras). Candidate signal for real cutscene handling later (Stage 1/8).

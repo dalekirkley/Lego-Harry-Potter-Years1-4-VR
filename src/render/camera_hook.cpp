@@ -81,6 +81,19 @@ unsigned CamerasLastFrame() { return g_camCountLast; }
 void OnPresent() {
     g_callsLast = g_calls.exchange(0);
     g_camCountLast = g_camCount.exchange(0);
+    // Debug: log each time the per-frame camera pattern settles on a new value
+    // (used to tell gameplay, cutscenes and menus apart).
+    static unsigned shown = ~0u, candidate = ~0u, stable = 0;
+    const unsigned key = (g_callsLast.load() << 8) | (g_camCountLast.load() & 0xFF);
+    if (key == candidate) {
+        if (++stable == 30 && key != shown) {
+            shown = key;
+            LOG_D("camera_hook: pattern now %u BuildView calls/frame, %u cameras", key >> 8, key & 0xFF);
+        }
+    } else {
+        candidate = key;
+        stable = 0;
+    }
 }
 
 }  // namespace lhpvr::camera_hook

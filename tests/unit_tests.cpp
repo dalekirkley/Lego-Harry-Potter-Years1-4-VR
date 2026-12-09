@@ -8,6 +8,8 @@
 #include "core/version_check.h"
 #include "render/ctab.h"
 #include "render/view_math.h"
+#include "input/press_script.h"
+#include "core/time_scale.h"
 
 #include <cmath>
 #include <cstring>
@@ -141,6 +143,31 @@ int main() {
               near(camAfter[14], camBefore[14]));
         // ...and doesn't change where it looks (rotation rows untouched)
         CHECK(memcmp(raised, v, 12 * sizeof(float)) == 0);
+    }
+
+    // Button press scripts (dev input injection)
+    {
+        using namespace lhpvr::press;
+        std::vector<Step> s;
+        std::string err;
+        CHECK(Parse("start:400 wait:1000\r\na+b", s, err));
+        // start(400) gap(150) wait(1000) a+b(120) gap(150)
+        CHECK(s.size() == 5 && TotalMs(s) == 1820);
+        CHECK(ButtonsAt(s, 0) == 0x0010 && ButtonsAt(s, 399) == 0x0010 && ButtonsAt(s, 400) == 0);
+        CHECK(ButtonsAt(s, 1550) == 0x3000 && ButtonsAt(s, 1820) == 0);
+        CHECK(!Parse("start jump", s, err) && err.find("jump") != std::string::npos);
+        CHECK(!Parse("wait", s, err));
+        CHECK(Parse("  ", s, err) && s.empty());
+    }
+
+    // Fast-forward clock: speeds up from the change point and never jumps
+    {
+        lhpvr::time_scale::Clock c{1000, 1000, 1.0};
+        CHECK(c.At(1500) == 1500);
+        c.SetScale(2000, 8.0);
+        CHECK(c.At(2000) == 2000 && c.At(2100) == 2800);
+        c.SetScale(2100, 1.0);
+        CHECK(c.At(2100) == 2800 && c.At(2200) == 2900);
     }
 
     std::printf("unit_tests: %d passed, %d failed\n", g_passed, g_failed);

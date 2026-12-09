@@ -17,7 +17,9 @@
 #include "core/entry.h"
 #include "core/status.h"
 #include "core/system_d3d9.h"
+#include "core/time_scale.h"
 #include "diagnostics/log.h"
+#include "input/xinput_hook.h"
 #include "render/camera_hook.h"
 #include "render/recon.h"
 
@@ -133,6 +135,8 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     if (cfg->GetBool("features.stage0_marker")) DrawMarker(dev);
     if (g_reconInstalled) lhpvr::recon::OnPresent();
     lhpvr::camera_hook::OnPresent();
+    lhpvr::xinput_hook::OnPresent();
+    lhpvr::time_scale::OnPresent();
 
     if (!g_smokeLogged && GetTickCount() - g_firstFrameTick > 10000) {
         g_smokeLogged = true;
@@ -169,6 +173,8 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
                    reinterpret_cast<void**>(&g_realReset), "IDirect3DDevice9::Reset");
         g_deviceHooked = ok ? 1 : 0;
         lhpvr::camera_hook::Install();
+        lhpvr::xinput_hook::Install();
+        lhpvr::time_scale::Install();
         if (lhpvr::live_config::Get()->GetBool("diagnostics.recon")) {
             lhpvr::recon::InstallDeviceHooks(*out);
             g_reconInstalled = true;

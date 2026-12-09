@@ -58,7 +58,7 @@ Hypotheses: H1 the per-frame `vs_view` upload equals the engine's CPU view matri
 Plan: recon flag (`diagnostics.recon`): CTAB parse on CreateVertexShader, shadow of VS constants, frame dump + memory scan on trigger files → analyse → override experiment (`camera.debug_offset`) → screenshot proof → then tabletop transform.
 Verify: harness + unit tests (CTAB parser, matrix math); my own screenshots of the camera moving; PLAYTEST-1 (flat).
 Risk: GPU-side-only override (rewriting constants) would leave culling/LOD on the game camera — only a fallback, logged if taken.
-Flags: `diagnostics.recon` (default off), `render.force_windowed` (dev aid, default off), `features.camera_hook` (default on), `camera.debug_raise` (test lift, default 0).
+Flags: `diagnostics.recon` (default off), `render.force_windowed` (dev aid, default off), `features.camera_hook` (default on), `camera.debug_raise` (test lift, default 0), dev-only `dev.input_inject`, `dev.fast_forward`, `dev.time_scale` (D-006; `tools\dev_run.ps1` = closed game → gameplay in 38 s).
 Result so far: H1 half-right — the shader constants led to the "current camera" globals, but those are copies; hardware watchpoints traced the real source to `BuildView` (exe 0x9368F0), which turns each camera's world matrix into a view. Hooking it moves the camera for rendering *and* culling (no GPU-only fallback needed). Details in TARGET_PROFILE.
 - [x] Find the view + projection matrices — `BuildView` hook; camera visibly lifted with `camera.debug_raise` (2026-12-08)
 - [ ] Tell the main scene camera apart from the HUD's 3D cameras (5 cameras, ~11 BuildView calls per frame)
