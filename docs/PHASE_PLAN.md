@@ -32,6 +32,15 @@ Stage mapping from the wizard template: Stages 5–7 (physics hands, weapons, IK
 - [ ] Clone DR-89/fear-vr for reference; record commit hash + license in DECISIONS.md
 
 ### Stage 0 — Recon and entry
+#### Stage 0 brief
+Goal: our code runs inside the game, logs, shows a visible marker, and steps aside on request.
+Entry rung: (3) proxy library the game already loads by name — `d3d9.dll` in the game folder, forwarding every export to the system's SysWOW64 d3d9.dll. No official mod API or managed runtime exists (rungs 1–2 unavailable).
+Unknowns: does the game load d3d9 from its own folder first (expected — d3d9 isn't a KnownDLL)? Does d3dx9 route D3DPERF calls through us (it must work either way)?
+Hypotheses: H1 game calls Direct3DCreate9 once at startup → we hook IDirect3D9::CreateDevice → IDirect3DDevice9::Present. H2 drawing a small blinking square at the top-left in Present is visible in the flat game and harmless.
+Plan: build proxy + config + log + safe mode + exe hash check → test harness (own tiny D3D9 app) proves forwarding, marker, safe mode, unknown-exe refusal → install script → you launch the game flat once.
+Verify: harness tests green; PLAYTEST-0 (flat, no headset).
+Risk: all init deferred out of DllMain (loader lock); unknown exe → passthrough only.
+Flags: `features.vr_enabled`, `features.stage0_marker`, `core.allow_unknown_exe`.
 - [x] Verify 32-bit + D3D9 vs D3D9Ex from PE imports — 32-bit, plain D3D9, XInput 1.3 (2026-12-08)
 - [ ] d3d9.dll proxy loads, logs to `lhpvr.log`, forwards everything; game plays identically flat
 - [ ] Safe mode (flag file / VR init failure → flat), config validation, feature flags, hot reload of config

@@ -12,4 +12,11 @@ Date: 2026-12-08  Stage: setup
 Chose: our own mod; reuse the architecture (and, where it fits, code) of DR-89/fear-vr: a 32-bit `d3d9.dll` proxy in the game process plus a 64-bit host owning the OpenXR session via XR_KHR_D3D11_enable, with shared-memory IPC (poses, FOV, shared textures, heartbeat). If the host dies, the game continues flat.
 License: fear-vr self-written code is MIT; dependencies are listed in its THIRD_PARTY_NOTICES.md. Record the cloned commit hash here and credit it in README.
 Rejected: from scratch (re-solves a solved problem); Vireio Perception (LGPL/GPL, outdated OpenVR-only HMD support); d9vr (MIT but tiny, OpenVR-only, inactive); vorpX (closed source, not buildable on).
+Pinned reference: fear-vr commit `85b3af161f7f33e4d71fa4881e99699fa7ce9ecb` (2026-08-04), MIT ("Copyright (c) 2026 F.E.A.R. VR contributors"), cloned to `third_party/fear-vr/` (git-ignored, reference only). Its own deps: OpenXR-SDK (Apache-2.0), MinHook v1.3.4 (BSD-2-Clause), DirectXMath (MIT). Its d3d9 proxy lives in `src/proxy32/`, the 64-bit host in `src/host64/`, shared protocol in `src/common/protocol.h`. Its F.E.A.R.-specific code (gameclient_loader, melee, weapons) is not relevant to us.
 Known cost: plain D3D9 (non-Ex) needs a CPU readback per eye per frame per fear-vr's notes; zero-copy only if the device is D3D9Ex. Investigate upgrading the game's device to D3D9Ex in the proxy (Stage 2).
+
+### D-003 — Toolchain and SDK pins
+Date: 2026-12-08  Stage: prerequisites
+Chose: Git 2.56.1, CMake 4.4.4, VS 2022 Build Tools (MSVC, x86 + x64, Windows 11 SDK 22621) via winget; Khronos OpenXR-SDK `release-1.1.65` (commit `24a1f2b92d212501a2b1b8d30ffd53abf55fcfa8`, Apache-2.0) shallow-cloned to `third_party/openxr-sdk/` (git-ignored; re-fetch by tag).
+Also: MinHook `v1.3.4` (commit `c3fcafdc10146beb5919319d0683e44e3c30d537`, BSD-2-Clause) in `third_party/minhook/` (git-ignored) for vtable hooks on the game's D3D9 device — same pin as fear-vr.
+Why: user approved installs. Newest OpenXR SDK rather than fear-vr's 1.1.59 pin — API-compatible, and we're not vendoring fear-vr's build.

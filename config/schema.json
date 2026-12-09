@@ -1,7 +1,9 @@
 {
-  "$comment": "Every tunable and feature flag. The in-VR menu is generated from this file; never add a setting in code without adding it here.",
+  "$comment": "Every tunable and feature flag. The in-VR menu is generated from this file; never add a setting in code without adding it here. tools/gen_schema.py turns this into a C++ table at build time.",
   "settings": {
-    "features.vr_enabled":        { "type": "bool",  "default": true,  "section": "Features", "label": "VR on (off = play flat)" },
+    "features.vr_enabled":        { "type": "bool",  "default": true,  "section": "Features", "label": "VR on (off = play flat, mod steps aside)" },
+    "features.stage0_marker":     { "type": "bool",  "default": true,  "section": "Diagnostics", "label": "Show 'mod loaded' marker square (top-left)" },
+    "core.allow_unknown_exe":     { "type": "bool",  "default": false, "section": "Diagnostics", "label": "Hook game versions the mod doesn't recognise (risky)" },
     "input.dominant_hand":        { "type": "enum",  "default": "left", "values": ["left", "right"], "section": "Input", "label": "Dominant hand" },
     "table.world_scale":          { "type": "float", "default": 0.1,  "min": 0.02, "max": 1.0, "section": "Table", "label": "World scale" },
     "table.follow_speed":         { "type": "float", "default": 0.5,  "min": 0.0,  "max": 1.0, "section": "Table", "label": "Follow speed" },

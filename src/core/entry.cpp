@@ -1,0 +1,93 @@
+// Mod start-up: runs once, on the game's first Direct3DCreate9 call.
+// Decides whether the mod is Active or steps aside (Passthrough):
+//   1. Safe-mode file present (lhpvr_safe_mode or lhpvr_safe_mode.txt) -> Passthrough
+//   2. features.vr_enabled = false                                       -> Passthrough
+//   3. Game exe not a known build and core.allow_unknown_exe = false    -> Passthrough
+// Otherwise Active. Passthrough still logs, so we can always see why.
+#include "core/entry.h"
+
+#include <MinHook.h>
+
+#include <mutex>
+
+#include "core/config.h"
+#include "core/version_check.h"
+#include "diagnostics/log.h"
+
+#ifndef LHPVR_VERSION
+#define LHPVR_VERSION "dev"
+#endif
+
+namespace lhpvr::entry {
+namespace {
+HMODULE g_self = nullptr;
+std::once_flag g_once;
+Mode g_mode = Mode::Passthrough;
+const char* g_reason = "not started";
+std::wstring g_dir;
+
+std::wstring ModulePath(HMODULE m) {
+    wchar_t buf[MAX_PATH * 2];
+    const DWORD n = GetModuleFileNameW(m, buf, static_cast<DWORD>(std::size(buf)));
+    return std::wstring(buf, n);
+}
+
+std::wstring DirOf(const std::wstring& p) {
+    const size_t s = p.find_last_of(L"\\/");
+    return s == std::wstring::npos ? L"." : p.substr(0, s);
+}
+
+std::string Narrow(const std::wstring& w) {
+    const int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, nullptr, 0, nullptr, nullptr);
+    std::string s(n > 0 ? n - 1 : 0, '\0');
+    if (n > 1) WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, s.data(), n, nullptr, nullptr);
+    return s;
+}
+
+bool Exists(const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
+
+void Start() {
+    g_dir = DirOf(ModulePath(g_self));
+    log::Open(g_dir + L"\\lhpvr.log");
+    LOG_I("LEGO HP VR %s starting (Stage 0: proxy + diagnostics)", LHPVR_VERSION);
+    LOG_I("mod dll: %s", Narrow(ModulePath(g_self)).c_str());
+
+    const std::wstring exe = ModulePath(nullptr);
+    LOG_I("game exe: %s", Narrow(exe).c_str());
+
+    live_config::Start(g_dir + L"\\lhpvr.ini");
+    const auto cfg = live_config::Get();
+
+    const std::string sha = Sha256File(exe);
+    const KnownBuild* build = FindKnownBuild(sha);
+    LOG_I("game exe sha256: %s (%s)", sha.empty() ? "<failed>" : sha.c_str(),
+          build ? build->name : "UNKNOWN BUILD");
+
+    if (Exists(g_dir + L"\\lhpvr_safe_mode") || Exists(g_dir + L"\\lhpvr_safe_mode.txt")) {
+        g_reason = "safe-mode file present";
+    } else if (!cfg->GetBool("features.vr_enabled")) {
+        g_reason = "features.vr_enabled = false";
+    } else if (!build && !cfg->GetBool("core.allow_unknown_exe")) {
+        g_reason = "unknown game build (set core.allow_unknown_exe = true to override)";
+    } else if (MH_Initialize() != MH_OK) {
+        g_reason = "MinHook failed to initialise";
+    } else {
+        g_mode = Mode::Active;
+        g_reason = build ? "known build" : "unknown build, override on";
+    }
+    LOG_I("mode: %s (%s)", g_mode == Mode::Active ? "ACTIVE" : "PASSTHROUGH - game runs stock", g_reason);
+}
+}  // namespace
+
+void SetModule(HMODULE self) { g_self = self; }
+void EnsureStarted() { std::call_once(g_once, Start); }
+Mode GetMode() { return g_mode; }
+const char* ModeReason() { return g_reason; }
+std::wstring ModDir() { return g_dir; }
+
+void Shutdown() {
+    LOG_I("unloading");
+    live_config::Stop();
+}
+
+}  // namespace lhpvr::entry
