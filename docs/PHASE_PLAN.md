@@ -6,14 +6,14 @@ Gate: hard (Stages 0–4), revisit after Stage 4
 ## Status — LEGO Harry Potter 1–4 VR (Tabletop) — 2026-12-08
 Mode: agentic | Gate: hard | Stage 0 of 10
 
-✅ Built and tested   Nothing yet
-🔧 Built, not yet tested   Nothing yet
-🚧 In progress   Prerequisites: exe backed up + hashed, 32-bit/D3D9 read from exe; build tools still missing (waiting on install OK)
-⬜ Not started   Getting in · camera ownership · stereo · Frame controls as gamepad (handedness swap) · table controls/comfort · HUD/menus/cutscenes/audio · in-VR settings · packaging
+✅ Built and tested   Nothing headset-/human-tested yet
+🔧 Built, not yet tested   Stage 0: mod loads in the game, log, settings file with live reload, safe mode, version check, uninstall-to-stock, green "mod loaded" square → PLAYTEST-0 waiting on you
+🚧 In progress   Nothing (gate: waiting on PLAYTEST-0)
+⬜ Not started   Camera ownership · stereo · Frame controls as gamepad (handedness swap) · table controls/comfort · HUD/menus/cutscenes/audio · in-VR settings · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
-❓ Need from you   OK to install build tools · Q-006 switch OpenXR runtime Pimax→SteamVR · Q-007 Steam update setting
+❓ Need from you   Q-007 Steam update setting (now) · Q-006 OpenXR runtime Pimax→SteamVR (before Stage 2)
 🐞 Open bugs   None
-▶ Next   You: approve the build-tool installs. Me: install, git init, clone fear-vr, build the d3d9 proxy.
+▶ Next   You: run PLAYTEST-0 (~10 min, flat screen, no headset). Me: wait (hard gate).
 
 ---
 
@@ -23,13 +23,13 @@ The world is shown as a living LEGO diorama in front of a seated player at true 
 Stage mapping from the wizard template: Stages 5–7 (physics hands, weapons, IK) are replaced by Stage 5T (table interaction) and an optional Stage 6T (wand pointer). They come back in Phase 2 (first-person).
 
 ### Prerequisites (before Stage 0)
-- [ ] Build tools: Git, CMake, Visual Studio 2022 Build Tools (MSVC x86 + x64), OpenXR SDK/loader
-- [ ] Game launches flat once; set FSAA off; note resolution
+- [x] Build tools: Git 2.56.1, CMake 4.4.4, VS 2022 Build Tools, OpenXR SDK 1.1.65, MinHook 1.3.4 (D-003)
+- [x] Game launches flat once (by Claude, 2026-12-08); FSAA already 0; default 1024×768 fullscreen 120 Hz
 - [x] Back up untouched game folder — exe copied + all file hashes in `backups/stock-buildid-660/` (2026-12-08). Saves: none exist yet; back up after first launch
 - [ ] Steam: set the game to update only when launched (Q-007). Exe SHA-256 `6EE3DC4C…54B00`, buildid 660 — recorded
 - [ ] SteamVR works (any VR title); active OpenXR runtime is currently **Pimax** → switch to SteamVR (Q-006)
-- [ ] `git init`, first commit of this scaffold
-- [ ] Clone DR-89/fear-vr for reference; record commit hash + license in DECISIONS.md
+- [x] `git init`, first commit of this scaffold
+- [x] Clone DR-89/fear-vr for reference; commit `85b3af16` + MIT recorded in D-002
 
 ### Stage 0 — Recon and entry
 #### Stage 0 brief
@@ -42,10 +42,11 @@ Verify: harness tests green; PLAYTEST-0 (flat, no headset).
 Risk: all init deferred out of DllMain (loader lock); unknown exe → passthrough only.
 Flags: `features.vr_enabled`, `features.stage0_marker`, `core.allow_unknown_exe`.
 - [x] Verify 32-bit + D3D9 vs D3D9Ex from PE imports — 32-bit, plain D3D9, XInput 1.3 (2026-12-08)
-- [ ] d3d9.dll proxy loads, logs to `lhpvr.log`, forwards everything; game plays identically flat
-- [ ] Safe mode (flag file / VR init failure → flat), config validation, feature flags, hot reload of config
-- [ ] Exe hash check: refuse to hook unknown versions (log + run flat)
-- [ ] Uninstall = delete our files; verified the game is back to stock
+- [~] d3d9.dll proxy loads, logs to `lhpvr.log`, forwards all 23 exports; marker drawn — log-verified in real game; "plays identically" → PLAYTEST-0
+- [x] Safe mode (flag file `lhpvr_safe_mode`; `features.vr_enabled=false`), config validation, feature flags, hot reload — harness suite + real game (safe mode). VR-init-failure → flat comes with Stage 2
+- [x] Exe hash check: unknown builds → passthrough (harness) ; known build 660 → active (real game)
+- [x] Uninstall = `tools\uninstall.ps1` deletes our files and verifies all 10 game files against stock hashes (done 2026-12-08)
+- No-headset checks: `build\bin\Release\unit_tests.exe` (22) + `tests\run_stage0.ps1` (7 scenarios) — all green
 Exit: mod loads, logs, steps aside on request, game restorable.
 
 ### Stage 1 — Camera ownership (tabletop)

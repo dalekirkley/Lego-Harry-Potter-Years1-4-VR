@@ -19,7 +19,7 @@ Default: 72 Hz.
 ### Q-005 — Where are the save games?
 Why: back them up before camera hooks. Internal: find on disk.
 Default: find it ourselves.
-Note 2026-12-08: none exist yet (game never launched). Find after the first flat launch.
+Note 2026-12-08: game launched; settings live in `%APPDATA%\WB Games\LEGO® Harry Potter™\`. No save yet — back up after PLAYTEST-0 (user starts a New Game there).
 
 ### Q-006 — Switch the PC's OpenXR runtime from Pimax to SteamVR?
 Why: the PC currently sends all OpenXR apps to the Pimax runtime, but the Steam Frame runs through SteamVR. The mod would reach the wrong VR software. It's a system-wide setting — it also affects other OpenXR games (anything you play on a Pimax headset).

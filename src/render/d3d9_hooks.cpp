@@ -75,22 +75,37 @@ void DrawMarker(IDirect3DDevice9* dev) {
         if (backBuffer) backBuffer->Release();
         return;
     }
+    // The game uses a PURE device, where Get* for viewport/render states can
+    // fail - so we can't always restore them. Only touch state when we must:
+    // normally the back buffer is already bound at Present.
+    const bool swapTarget = oldTarget != backBuffer;
     D3DVIEWPORT9 vp{};
     const bool haveVp = SUCCEEDED(dev->GetViewport(&vp));
-    DWORD scissor = FALSE;
-    const bool haveScissor = SUCCEEDED(dev->GetRenderState(D3DRS_SCISSORTESTENABLE, &scissor));
+    static bool s_infoLogged = false;
+    if (!s_infoLogged) {
+        s_infoLogged = true;
+        LOG_I("marker: back buffer bound at Present=%d, viewport readable=%d (%lux%lu at %lu,%lu)", !swapTarget,
+              haveVp, vp.Width, vp.Height, vp.X, vp.Y);
+    }
+    if (swapTarget && !haveVp) {
+        if (!g_markerFailLogged) LOG_W("marker: back buffer not bound and viewport unreadable (pure device) - marker skipped");
+        g_markerFailLogged = true;
+        oldTarget->Release();
+        backBuffer->Release();
+        return;
+    }
+    if (swapTarget) dev->SetRenderTarget(0, backBuffer);  // resets viewport; restored below
 
-    dev->SetRenderTarget(0, backBuffer);  // also resets viewport to the full target
-    if (haveScissor) dev->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
     const bool on = (GetTickCount() / 500) % 2 == 0;
     const D3DRECT r{8, 8, 32, 32};
     if (SUCCEEDED(dev->Clear(1, &r, D3DCLEAR_TARGET, on ? D3DCOLOR_XRGB(0, 230, 60) : D3DCOLOR_XRGB(0, 90, 25),
                              1.0f, 0)))
         ++g_markers;
 
-    if (haveScissor) dev->SetRenderState(D3DRS_SCISSORTESTENABLE, scissor);
-    dev->SetRenderTarget(0, oldTarget);
-    if (haveVp) dev->SetViewport(&vp);
+    if (swapTarget) {
+        dev->SetRenderTarget(0, oldTarget);
+        dev->SetViewport(&vp);
+    }
     oldTarget->Release();
     backBuffer->Release();
 }

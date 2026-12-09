@@ -19,4 +19,11 @@ Known cost: plain D3D9 (non-Ex) needs a CPU readback per eye per frame per fear-
 Date: 2026-12-08  Stage: prerequisites
 Chose: Git 2.56.1, CMake 4.4.4, VS 2022 Build Tools (MSVC, x86 + x64, Windows 11 SDK 22621) via winget; Khronos OpenXR-SDK `release-1.1.65` (commit `24a1f2b92d212501a2b1b8d30ffd53abf55fcfa8`, Apache-2.0) shallow-cloned to `third_party/openxr-sdk/` (git-ignored; re-fetch by tag).
 Also: MinHook `v1.3.4` (commit `c3fcafdc10146beb5919319d0683e44e3c30d537`, BSD-2-Clause) in `third_party/minhook/` (git-ignored) for vtable hooks on the game's D3D9 device — same pin as fear-vr.
-Why: user approved installs. Newest OpenXR SDK rather than fear-vr's 1.1.59 pin — API-compatible, and we're not vendoring fear-vr's build.
+Why (toolchain): user approved installs. Newest OpenXR SDK rather than fear-vr's 1.1.59 pin — API-compatible, and we're not vendoring fear-vr's build.
+
+### D-004 — Entry: d3d9.dll proxy in the game folder (rung 3)
+Date: 2026-12-08  Stage: 0
+Chose: our own `d3d9.dll` next to `LEGOHarryPotter.exe`; all 23 system exports forwarded (22 by jump stub, `Direct3DCreate9` intercepted). All start-up deferred out of DllMain to the first `Direct3DCreate9` call. Static CRT so nothing else is added to the game folder.
+Rejected: rungs 1–2 (no official mod API or managed runtime exists for this engine); rung 4 general injector (unnecessary — the game loads d3d9.dll by name from its own folder).
+Safety rails: passthrough on safe-mode file, `features.vr_enabled=false`, or unknown exe hash. Uninstall verified against stock hashes.
+Bug found by the no-headset suite before any human test: a joinable `std::thread` (config watcher) at process exit → `std::terminate` → 0xC0000409 crash on every quit. Fixed by detaching the watcher; suite now fails any non-clean exit.
