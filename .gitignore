@@ -1,0 +1,11 @@
+build/
+out/
+*.log
+*.pdb
+*.obj
+*.ilk
+.vs/
+dist/*.zip
+third_party/fear-vr/
+# Game backups: never commit or redistribute game files
+backups/

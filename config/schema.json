@@ -1,0 +1,12 @@
+{
+  "$comment": "Every tunable and feature flag. The in-VR menu is generated from this file; never add a setting in code without adding it here.",
+  "settings": {
+    "features.vr_enabled":        { "type": "bool",  "default": true,  "section": "Features", "label": "VR on (off = play flat)" },
+    "input.dominant_hand":        { "type": "enum",  "default": "left", "values": ["left", "right"], "section": "Input", "label": "Dominant hand" },
+    "table.world_scale":          { "type": "float", "default": 0.1,  "min": 0.02, "max": 1.0, "section": "Table", "label": "World scale" },
+    "table.follow_speed":         { "type": "float", "default": 0.5,  "min": 0.0,  "max": 1.0, "section": "Table", "label": "Follow speed" },
+    "table.height_offset_m":      { "type": "float", "default": 0.0,  "min": -0.5, "max": 0.5, "section": "Table", "label": "Table height" },
+    "comfort.vignette_strength":  { "type": "float", "default": 0.5,  "min": 0.0,  "max": 1.0, "section": "Comfort", "label": "Vignette strength" },
+    "diagnostics.log_level":      { "type": "enum",  "default": "info", "values": ["error", "warn", "info", "debug"], "section": "Diagnostics", "label": "Log level" }
+  }
+}
