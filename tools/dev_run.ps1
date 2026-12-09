@@ -8,7 +8,8 @@
 #
 # "Gameplay" = the camera pattern the log reports once the in-game HUD is up
 # (>= 15 cameras per frame; cutscenes/menus use 5-10). Game build 660.
-param([string[]]$Extra = @(), [int]$TimeoutSec = 240, [double]$Speed = 8)
+#   tools\dev_run.ps1 -DumpOnPattern       # also drop lhpvr_camdump whenever the camera pattern changes
+param([string[]]$Extra = @(), [int]$TimeoutSec = 240, [double]$Speed = 8, [switch]$DumpOnPattern)
 $ErrorActionPreference = 'Stop'
 $game = 'E:\SteamLibrary\steamapps\common\LEGO Harry Potter'
 $log = Join-Path $game 'lhpvr.log'
@@ -36,8 +37,14 @@ while (-not ((Test-Path $log) -and (Select-String -Path $log -Pattern 'injection
 }
 
 $reached = $false
+$seenPatterns = 0
 while (((Get-Date) - $start).TotalSeconds -lt $TimeoutSec) {
-    $last = Select-String -Path $log -Pattern 'pattern now (\d+) BuildView calls/frame, (\d+) cameras' | Select-Object -Last 1
+    $all = @(Select-String -Path $log -Pattern 'pattern now (\d+) BuildView calls/frame, (\d+) cameras')
+    $last = $all | Select-Object -Last 1
+    if ($DumpOnPattern -and $all.Count -gt $seenPatterns) {
+        $seenPatterns = $all.Count
+        Set-Content (Join-Path $game 'lhpvr_camdump') -Encoding ascii -Value 'x'
+    }
     if ($last -and [int]$last.Matches[0].Groups[2].Value -ge 15) { $reached = $true; break }
     if (-not (Test-Path $press)) { Set-Content $press -Encoding ascii -Value 'a' }
     Start-Sleep 2

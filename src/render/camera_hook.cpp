@@ -5,11 +5,14 @@
 #include <MinHook.h>
 
 #include <atomic>
+#include <cstdio>
 #include <cstring>
+#include <string>
 
 #include "core/config.h"
 #include "core/entry.h"
 #include "diagnostics/log.h"
+#include "render/tabletop.h"
 #include "render/view_math.h"
 
 namespace lhpvr::camera_hook {
@@ -37,13 +40,56 @@ void NoteCamera(const float* cam) {
     g_camCount = n + 1;
 }
 
+// One-frame diagnostic dump, armed by the trigger file `lhpvr_camdump` in the
+// game folder: logs every BuildView call of the next frame (caller chain,
+// camera record address, camera position and axes).
+struct DumpEntry {
+    void* stack[4];
+    unsigned short frames;
+    const float* cam;
+    float world[16];
+    float proj0, proj5;
+};
+std::atomic<bool> g_dumpArmed{false}, g_dumpActive{false};
+DumpEntry g_dump[64];
+std::atomic<unsigned> g_dumpCount{0};
+
+void RecordDump(const float* cameraWorld) {
+    const unsigned i = g_dumpCount.fetch_add(1);
+    if (i >= 64) return;
+    DumpEntry& e = g_dump[i];
+    e.frames = CaptureStackBackTrace(1, 4, e.stack, nullptr);
+    e.cam = cameraWorld;
+    memcpy(e.world, cameraWorld, sizeof(e.world));
+    const float* proj = reinterpret_cast<const float*>(0x010D47B0);  // current projection global (build 660)
+    e.proj0 = proj[0];
+    e.proj5 = proj[5];
+}
+
+// Main scene camera: the first non-local camera of each frame.
+SRWLOCK g_mainLock = SRWLOCK_INIT;
+float g_mainThisFrame[16], g_mainLast[16];
+bool g_haveMainThisFrame = false, g_haveMainLast = false;
+
 void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
-    g_real(outView, cameraWorld);
     ++g_calls;
     NoteCamera(cameraWorld);
+    if (g_dumpActive) RecordDump(cameraWorld);
+    const bool local = IsLocalCamera(cameraWorld);
+    if (!g_haveMainThisFrame && !local) {
+        memcpy(g_mainThisFrame, cameraWorld, sizeof(g_mainThisFrame));
+        g_haveMainThisFrame = true;
+    }
+    if (!local && tabletop::Active()) {
+        float replaced[16];
+        tabletop::Replace(cameraWorld, g_mainThisFrame, replaced);
+        g_real(outView, replaced);
+    } else {
+        g_real(outView, cameraWorld);
+    }
     const auto cfg = live_config::Get();
     const float raise = static_cast<float>(cfg->GetFloat("camera.debug_raise"));
-    if (raise != 0.0f) RaiseView(outView, raise);
+    if (raise != 0.0f && !local) RaiseView(outView, raise);
 }
 
 }  // namespace
@@ -78,7 +124,60 @@ bool Installed() { return g_installed; }
 unsigned CallsLastFrame() { return g_callsLast; }
 unsigned CamerasLastFrame() { return g_camCountLast; }
 
+bool MainCameraWorld(float out[16]) {
+    AcquireSRWLockShared(&g_mainLock);
+    const bool ok = g_haveMainLast;
+    if (ok) memcpy(out, g_mainLast, sizeof(g_mainLast));
+    ReleaseSRWLockShared(&g_mainLock);
+    return ok;
+}
+
+void FlushDump() {
+    const unsigned n = g_dumpCount.load() < 64 ? g_dumpCount.load() : 64;
+    const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    LOG_I("camdump: %u BuildView calls this frame (exe base %p)", g_dumpCount.load(), reinterpret_cast<void*>(base));
+    for (unsigned i = 0; i < n; ++i) {
+        const DumpEntry& e = g_dump[i];
+        char chain[128] = {};
+        int len = 0;
+        for (unsigned f = 0; f < e.frames && len < 100; ++f)
+            len += snprintf(chain + len, sizeof(chain) - len, "%s%p", f ? "<" : "", e.stack[f]);
+        const float* w = e.world;
+        LOG_I("camdump %2u cam=%p pos=(%.2f %.2f %.2f) fwd=(%.2f %.2f %.2f) up=(%.2f %.2f %.2f) proj=(%.3f %.3f) from %s",
+              i, e.cam, w[12], w[13], w[14], w[8], w[9], w[10], w[4], w[5], w[6], e.proj0, e.proj5, chain);
+    }
+}
+
+void PollDumpTrigger() {
+    static DWORD lastPoll = 0;
+    const DWORD now = GetTickCount();
+    if (now - lastPoll < 250) return;
+    lastPoll = now;
+    const std::wstring path = entry::ModDir() + L"\\lhpvr_camdump";
+    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    DeleteFileW(path.c_str());
+    g_dumpArmed = true;
+}
+
 void OnPresent() {
+    // dump state machine: armed -> active for one full frame -> flushed
+    if (g_dumpActive) {
+        g_dumpActive = false;
+        FlushDump();
+    } else if (g_dumpArmed) {
+        g_dumpArmed = false;
+        g_dumpCount = 0;
+        g_dumpActive = true;
+    } else {
+        PollDumpTrigger();
+    }
+    {
+        AcquireSRWLockExclusive(&g_mainLock);
+        g_haveMainLast = g_haveMainThisFrame;
+        if (g_haveMainThisFrame) memcpy(g_mainLast, g_mainThisFrame, sizeof(g_mainLast));
+        g_haveMainThisFrame = false;
+        ReleaseSRWLockExclusive(&g_mainLock);
+    }
     g_callsLast = g_calls.exchange(0);
     g_camCountLast = g_camCount.exchange(0);
     // Debug: log each time the per-frame camera pattern settles on a new value

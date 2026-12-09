@@ -10,6 +10,7 @@
 #include "render/view_math.h"
 #include "input/press_script.h"
 #include "core/time_scale.h"
+#include "core/table_math.h"
 
 #include <cmath>
 #include <cstring>
@@ -168,6 +169,72 @@ int main() {
         CHECK(c.At(2000) == 2000 && c.At(2100) == 2800);
         c.SetScale(2100, 1.0);
         CHECK(c.At(2100) == 2800 && c.At(2200) == 2900);
+    }
+
+    auto near = [](float a, float b) { return std::fabs(a - b) < 2e-3f; };
+
+    // Thumbstick tokens in press scripts
+    {
+        using namespace lhpvr::press;
+        std::vector<Step> s;
+        std::string err;
+        CHECK(Parse("lup+a:300", s, err) && ButtonsAt(s, 0) == (kStickUp | 0x1000));
+    }
+
+    // HUD "local" cameras vs the main scene camera (values from real dumps)
+    {
+        const float hud[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.36f, -0.35f, 1};
+        const float scene[16] = {-0.606f, 0, -0.796f, 0, 0.091f, 0.993f, -0.069f, 0, 0.790f, -0.115f, -0.602f, 0,
+                                 -2.296f, 0.626f, -2.125f, 1};
+        float farIdentity[16];
+        memcpy(farIdentity, hud, sizeof(hud));
+        farIdentity[12] = 30;
+        CHECK(IsLocalCamera(hud) && !IsLocalCamera(scene) && !IsLocalCamera(farIdentity));
+    }
+
+    // Tabletop math
+    {
+        using namespace lhpvr::table;
+        // yaw read back from a built camera; axes are right x up = forward (left-handed)
+        float cam[16];
+        CameraWorld(cam, 0.7f, 0.4f, {1, 2, 3});
+        CHECK(near(YawOf(cam), 0.7f));
+        const float cx = cam[1] * cam[6] - cam[2] * cam[5], cy = cam[2] * cam[4] - cam[0] * cam[6],
+                    cz = cam[0] * cam[5] - cam[1] * cam[4];
+        CHECK(near(cx, cam[8]) && near(cy, cam[9]) && near(cz, cam[10]));
+        CHECK(cam[9] < 0);  // positive pitch looks down
+        // the real scene camera from the dump has yaw atan2(0.790, -0.602)
+        const float scene[16] = {-0.606f, 0, -0.796f, 0, 0.091f, 0.993f, -0.069f, 0, 0.790f, -0.115f, -0.602f, 0,
+                                 -2.296f, 0.626f, -2.125f, 1};
+        CHECK(near(YawOf(scene), std::atan2(0.790f, -0.602f)));
+        // viewer 0.4 m back, 0.45 m up, scale 0.1: camera 4 units back, 4.5 up from the anchor
+        TableCamera(cam, {10, 0, 20}, 0.0f, 0.1f, {0, 0.45f, -0.4f}, 0.0f, std::atan2(0.45f, 0.4f));
+        CHECK(near(cam[12], 10) && near(cam[13], 4.5f) && near(cam[14], 16));
+        // ...and it looks at the anchor: forward is parallel to (anchor - camera)
+        CHECK(near(cam[8], 0) && near(cam[9] / cam[10], -4.5f / 4.0f));
+        // table turned 90 degrees: "back" is now -X
+        TableCamera(cam, {0, 0, 0}, 1.5707963f, 0.1f, {0, 0, -0.4f}, 0.0f, 0.0f);
+        CHECK(near(cam[12], -4) && near(cam[14], 0) && near(cam[8], 1));
+        // follow: first call snaps; inside the dead zone nothing moves; far jumps snap
+        Vec3 a;
+        bool valid = false;
+        CHECK(Follow(a, valid, {1, 0, 1}, 0.016f, 0.5f, 0.2f, 5.0f) && valid && near(a.x, 1));
+        CHECK(!Follow(a, valid, {1.1f, 0, 1}, 0.016f, 0.5f, 0.2f, 5.0f) && near(a.x, 1));
+        for (int i = 0; i < 300; ++i) Follow(a, valid, {3, 0, 1}, 0.016f, 0.5f, 0.2f, 5.0f);
+        CHECK(near(a.x, 2.8f) && near(a.z, 1));  // settles at the dead-zone edge
+        CHECK(!Follow(a, valid, {3, 0, 1}, 0.016f, 0.0f, 0.0f, 5.0f) && near(a.x, 2.8f));  // speed 0: frozen
+        CHECK(Follow(a, valid, {50, 0, 1}, 0.016f, 0.5f, 0.2f, 5.0f) && near(a.x, 50));
+        // stick: table and game facing the same way -> unchanged
+        float ox, oy;
+        RotateStick(0.3f, 1.0f, 0.5f, 0.5f, ox, oy);
+        CHECK(near(ox, 0.3f) && near(oy, 1.0f));
+        // game camera turned 90 deg from the table: "forward on the table" is the game's "left"
+        RotateStick(0.0f, 1.0f, 0.0f, 1.5707963f, ox, oy);
+        float g[16];
+        CameraWorld(g, 1.5707963f, 0.0f, {});
+        // world direction the game will walk = ox*right + oy*forward of the game camera
+        const float wx = ox * g[0] + oy * g[8], wz = ox * g[2] + oy * g[10];
+        CHECK(near(wx, 0) && near(wz, 1));  // table forward (yaw 0) = +Z
     }
 
     std::printf("unit_tests: %d passed, %d failed\n", g_passed, g_failed);

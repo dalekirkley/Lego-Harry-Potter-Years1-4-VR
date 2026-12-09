@@ -58,9 +58,11 @@ add_library(lhpvr_d3d9 SHARED
   src/core/d3d9.def
   src/diagnostics/log.cpp
   src/diagnostics/watch.cpp
+  src/diagnostics/mem_scan.cpp
   src/render/d3d9_hooks.cpp
   src/render/recon.cpp
   src/render/camera_hook.cpp
+  src/render/tabletop.cpp
   src/input/xinput_hook.cpp
   src/core/time_scale.cpp)
 target_link_libraries(lhpvr_d3d9 PRIVATE lhpvr_core minhook)

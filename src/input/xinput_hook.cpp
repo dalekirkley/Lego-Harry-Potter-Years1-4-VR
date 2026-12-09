@@ -14,7 +14,9 @@
 #include "core/config.h"
 #include "core/entry.h"
 #include "diagnostics/log.h"
+#include "core/table_math.h"
 #include "input/press_script.h"
+#include "render/tabletop.h"
 
 namespace lhpvr::xinput_hook {
 namespace {
@@ -24,19 +26,20 @@ using GetCaps_t = DWORD(WINAPI*)(DWORD, DWORD, XINPUT_CAPABILITIES*);
 GetState_t g_realGetState = nullptr;
 GetCaps_t g_realGetCaps = nullptr;
 bool g_installed = false;
+bool g_inject = false;  // dev.input_inject: test scripts + pad 0 always connected
 
 std::mutex g_mu;
 std::vector<press::Step> g_script;
 ULONGLONG g_scriptStart = 0;
 uint32_t g_scriptTotal = 0;
-uint16_t g_lastInjected = 0;
+uint32_t g_lastInjected = 0;
 DWORD g_packet = 0x10000;
 
 std::atomic<unsigned> g_polls{0}, g_pollsLastSecond{0};
 DWORD g_lastSecondTick = 0;
 DWORD g_lastTriggerPoll = 0;
 
-uint16_t InjectedNow() {
+uint32_t InjectedNow() {
     std::lock_guard<std::mutex> lock(g_mu);
     if (g_script.empty()) return 0;
     const ULONGLONG elapsed = GetTickCount64() - g_scriptStart;
@@ -47,29 +50,52 @@ uint16_t InjectedNow() {
     return press::ButtonsAt(g_script, static_cast<uint32_t>(elapsed));
 }
 
+// Tabletop: the game moves the character relative to its own camera, which
+// the viewer no longer sees. Turn the left stick by the difference between the
+// table heading and the game camera heading so "forward" = away from the viewer.
+void RotateMoveStick(XINPUT_GAMEPAD& pad) {
+    if (!live_config::Get()->GetBool("input.stick_table_relative")) return;
+    float tableYaw, gameYaw;
+    if (!tabletop::Headings(tableYaw, gameYaw)) return;
+    float ox, oy;
+    table::RotateStick(pad.sThumbLX, pad.sThumbLY, tableYaw, gameYaw, ox, oy);
+    auto clamp = [](float v) -> SHORT { return static_cast<SHORT>(v > 32767.f ? 32767.f : (v < -32768.f ? -32768.f : v)); };
+    pad.sThumbLX = clamp(ox);
+    pad.sThumbLY = clamp(oy);
+}
+
 DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
     ++g_polls;
     DWORD r = g_realGetState(user, state);
     if (user != 0 || !state) return r;
+    if (!g_inject) {
+        if (r == ERROR_SUCCESS) RotateMoveStick(state->Gamepad);
+        return r;
+    }
     // Pad 0 always reads as connected while injection is on, so the game never
     // sees it appear/disappear (avoids "controller disconnected" prompts).
     if (r != ERROR_SUCCESS) {
         ZeroMemory(state, sizeof(*state));
         r = ERROR_SUCCESS;
     }
-    const uint16_t inj = InjectedNow();
+    const uint32_t inj = InjectedNow();
     if (inj != g_lastInjected) {
         g_lastInjected = inj;
         ++g_packet;
     }
-    state->Gamepad.wButtons |= inj;
+    state->Gamepad.wButtons |= static_cast<WORD>(inj & 0xFFFF);
+    if (inj & press::kStickUp) state->Gamepad.sThumbLY = 32767;
+    if (inj & press::kStickDown) state->Gamepad.sThumbLY = -32768;
+    if (inj & press::kStickLeft) state->Gamepad.sThumbLX = -32768;
+    if (inj & press::kStickRight) state->Gamepad.sThumbLX = 32767;
     state->dwPacketNumber += g_packet;
+    RotateMoveStick(state->Gamepad);  // after injection, so test scripts see what a real pad would
     return r;
 }
 
 DWORD WINAPI HookGetCaps(DWORD user, DWORD flags, XINPUT_CAPABILITIES* caps) {
     DWORD r = g_realGetCaps(user, flags, caps);
-    if (user == 0 && caps && r != ERROR_SUCCESS) {
+    if (g_inject && user == 0 && caps && r != ERROR_SUCCESS) {
         ZeroMemory(caps, sizeof(*caps));
         caps->Type = XINPUT_DEVTYPE_GAMEPAD;
         caps->SubType = XINPUT_DEVSUBTYPE_GAMEPAD;
@@ -85,7 +111,10 @@ std::wstring TriggerPath() { return entry::ModDir() + L"\\lhpvr_press"; }
 
 bool Install() {
     if (g_installed) return true;
-    if (!live_config::Get()->GetBool("dev.input_inject")) return false;
+    const auto cfg = live_config::Get();
+    g_inject = cfg->GetBool("dev.input_inject");
+    // also needed (without injection) for the tabletop stick fix
+    if (!g_inject && !cfg->GetBool("features.tabletop")) return false;
     HMODULE xi = GetModuleHandleW(L"xinput1_3.dll");
     if (!xi) xi = LoadLibraryW(L"xinput1_3.dll");
     if (!xi) {
@@ -104,7 +133,8 @@ bool Install() {
     if (gc && MH_CreateHook(gc, reinterpret_cast<void*>(&HookGetCaps), reinterpret_cast<void**>(&g_realGetCaps)) == MH_OK)
         MH_EnableHook(gc);
     g_installed = true;
-    LOG_I("xinput_hook: injection ready (drop a script in lhpvr_press)");
+    if (g_inject) LOG_I("xinput_hook: injection ready (drop a script in lhpvr_press)");
+    else LOG_I("xinput_hook: gamepad hook ready (tabletop stick fix)");
     return true;
 }
 
@@ -128,7 +158,7 @@ bool Busy() {
 unsigned PollsLastSecond() { return g_pollsLastSecond; }
 
 void OnPresent() {
-    if (!g_installed) return;
+    if (!g_installed || !g_inject) return;
     const DWORD now = GetTickCount();
     if (now - g_lastSecondTick >= 1000) {
         g_pollsLastSecond = g_polls.exchange(0);

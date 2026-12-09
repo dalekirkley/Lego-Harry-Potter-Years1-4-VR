@@ -12,6 +12,9 @@ bool Install();       // verifies the code signature first; false = not hooked (
 bool Installed();
 unsigned CallsLastFrame();
 unsigned CamerasLastFrame();  // distinct camera objects seen last frame
+// The game's main scene camera (world matrix, before any override) as of the
+// last completed frame; false if the last frame had none.
+bool MainCameraWorld(float out[16]);
 void OnPresent();
 
 }  // namespace lhpvr::camera_hook

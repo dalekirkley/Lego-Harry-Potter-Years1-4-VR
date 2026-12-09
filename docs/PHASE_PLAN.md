@@ -3,17 +3,17 @@
 Mode: agentic
 Gate: hard (Stages 0–4), revisit after Stage 4
 
-## Status — LEGO Harry Potter 1–4 VR (Tabletop) — 2026-12-08
+## Status — LEGO Harry Potter 1–4 VR (Tabletop) — 2026-12-09
 Mode: agentic | Gate: hard | Stage 1 of 10 (Stage 0 passed 2026-12-08)
 
 ✅ Built and tested   Stage 0: mod loads in the game, log, settings file with live reload, safe mode, version check, uninstall-to-stock, "mod loaded" marker (PLAYTEST-0 passed)
-🔧 Built, not yet tested   Nothing
-🚧 In progress   Stage 1 — game camera found and hooked; I proved I can move it (screenshots). Next: pick out the main camera from the HUD's, find the character's position, build the tabletop view
+🔧 Built, not yet tested   Stage 1 tabletop view (flat preview): the game is shown as a model on a table that follows Harry; stick "forward" = away from you. Waiting on PLAYTEST-1
+🚧 In progress   Nothing
 ⬜ Not started   Stereo · Frame controls as gamepad (handedness swap) · table controls/comfort · HUD/menus/cutscenes/audio · in-VR settings · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
 ❓ Need from you   Q-006 OpenXR runtime Pimax→SteamVR (before Stage 2)
 🐞 Open bugs   None
-▶ Next   Me: rest of Stage 1 (main-camera pick, character position, tabletop view), then PLAYTEST-1 (flat, no headset).
+▶ Next   You: PLAYTEST-1 (flat, no headset, ~15 min) — `docs/playtests/PLAYTEST-1.md`.
 
 ---
 
@@ -58,14 +58,14 @@ Hypotheses: H1 the per-frame `vs_view` upload equals the engine's CPU view matri
 Plan: recon flag (`diagnostics.recon`): CTAB parse on CreateVertexShader, shadow of VS constants, frame dump + memory scan on trigger files → analyse → override experiment (`camera.debug_offset`) → screenshot proof → then tabletop transform.
 Verify: harness + unit tests (CTAB parser, matrix math); my own screenshots of the camera moving; PLAYTEST-1 (flat).
 Risk: GPU-side-only override (rewriting constants) would leave culling/LOD on the game camera — only a fallback, logged if taken.
-Flags: `diagnostics.recon` (default off), `render.force_windowed` (dev aid, default off), `features.camera_hook` (default on), `camera.debug_raise` (test lift, default 0), dev-only `dev.input_inject`, `dev.fast_forward`, `dev.time_scale` (D-006; `tools\dev_run.ps1` = closed game → gameplay in 38 s).
+Flags: `diagnostics.recon` (default off), `render.force_windowed` (dev aid, default off), `features.camera_hook` (default on), `features.tabletop` (default on), `input.stick_table_relative` (default on), `table.*` (scale, follow speed, dead zone, preview pose), `camera.debug_raise` (test lift, default 0), dev-only `dev.input_inject`, `dev.fast_forward`, `dev.time_scale`, `dev.mem_scan` (D-006; `tools\dev_run.ps1` = closed game → gameplay in 38 s).
 Result so far: H1 half-right — the shader constants led to the "current camera" globals, but those are copies; hardware watchpoints traced the real source to `BuildView` (exe 0x9368F0), which turns each camera's world matrix into a view. Hooking it moves the camera for rendering *and* culling (no GPU-only fallback needed). Details in TARGET_PROFILE.
 - [x] Find the view + projection matrices — `BuildView` hook; camera visibly lifted with `camera.debug_raise` (2026-12-08)
-- [ ] Tell the main scene camera apart from the HUD's 3D cameras (5 cameras, ~11 BuildView calls per frame)
-- [ ] Find the follow camera's target (active character position)
-- [ ] Define table space: anchor = smoothed character position (configurable follow speed, deadzone), world scale factor (default: diorama-sized), yaw locked unless the user rotates
-- [ ] Replace the game's view with head pose in table space; no roll, shake or camera swings reach the head, in any state (cutscenes, boss cams, deaths, loading, flying, swimming, character switch, co-op)
-- [ ] Frustum/culling widened so the diorama isn't clipped around the edges
+- [x] Tell the main scene camera apart from the HUD's 3D cameras — HUD cameras are unrotated and near the origin; every other call in a frame is a pass of the one scene camera (checked in title, menus, loading, cutscene, gameplay) (2026-12-09)
+- [x] Find the active character's position — world matrix at exe 0x00F1E02C, follows character switching (found with `dev.mem_scan`) (2026-12-09)
+- [x] Define table space: anchor = smoothed character position (`table.follow_speed`, `table.follow_deadzone_m`; jumps instead of gliding on teleport/level change), `table.world_scale` 0.1 m/unit (minifig ≈ 4 cm), heading locked (taken from the game camera when the table is placed) (2026-12-09)
+- [~] Replace the game's view with head pose in table space — done with a fixed preview head (`table.preview_*`) until Stage 2 supplies the real head; game camera swings/shake/roll never reach it. Pause menu checked. Cutscenes *before* the first gameplay frame (intro) still use the game camera — handled in Stage 8 (cutscene screen). Stick turned to table heading (`input.stick_table_relative`; gamepad only — keyboard stays game-camera-relative until Stage 3)
+- [~] Culling: follows our camera, nothing clipped in the flat preview. The headset's wider view may need the frustum widened — moved to Stage 2 with the projection work
 Exit: looking around is 1:1, world feels like a stable model, no forced motion anywhere.
 
 ### Stage 2 — Stereo

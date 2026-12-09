@@ -19,9 +19,11 @@
 #include "core/system_d3d9.h"
 #include "core/time_scale.h"
 #include "diagnostics/log.h"
+#include "diagnostics/mem_scan.h"
 #include "input/xinput_hook.h"
 #include "render/camera_hook.h"
 #include "render/recon.h"
+#include "render/tabletop.h"
 
 namespace {
 
@@ -135,8 +137,10 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     if (cfg->GetBool("features.stage0_marker")) DrawMarker(dev);
     if (g_reconInstalled) lhpvr::recon::OnPresent();
     lhpvr::camera_hook::OnPresent();
+    lhpvr::tabletop::OnPresent();
     lhpvr::xinput_hook::OnPresent();
     lhpvr::time_scale::OnPresent();
+    lhpvr::mem_scan::OnPresent();
 
     if (!g_smokeLogged && GetTickCount() - g_firstFrameTick > 10000) {
         g_smokeLogged = true;

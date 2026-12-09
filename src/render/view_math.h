@@ -31,4 +31,17 @@ inline void InvertRigid(float* out, const float* m) {
     for (int k = 0; k < 16; ++k) out[k] = r[k];
 }
 
+// True for the game's "local" cameras used by HUD 3D elements (portraits,
+// hearts): an unrotated camera world matrix sitting within 2 units of the
+// origin. Seen in every state (title, menus, loading, cutscene, gameplay);
+// every other BuildView call in a frame uses the main scene camera.
+inline bool IsLocalCamera(const float* w) {
+    static const float kIdentity[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+    for (int k = 0; k < 12; ++k) {
+        const float d = w[k] - kIdentity[k];
+        if (d > 1e-4f || d < -1e-4f) return false;
+    }
+    return w[12] * w[12] + w[13] * w[13] + w[14] * w[14] < 4.0f;
+}
+
 }  // namespace lhpvr
