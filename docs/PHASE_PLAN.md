@@ -8,12 +8,12 @@ Mode: agentic | Gate: hard | Stage 1 of 10 (Stage 0 passed 2026-12-08)
 
 ✅ Built and tested   Stage 0: mod loads in the game, log, settings file with live reload, safe mode, version check, uninstall-to-stock, "mod loaded" marker (PLAYTEST-0 passed)
 🔧 Built, not yet tested   Nothing
-🚧 In progress   Nothing — Stage 1 (camera ownership) ready to start
-⬜ Not started   Camera ownership · stereo · Frame controls as gamepad (handedness swap) · table controls/comfort · HUD/menus/cutscenes/audio · in-VR settings · packaging
+🚧 In progress   Stage 1 — game camera found and hooked; I proved I can move it (screenshots). Next: pick out the main camera from the HUD's, find the character's position, build the tabletop view
+⬜ Not started   Stereo · Frame controls as gamepad (handedness swap) · table controls/comfort · HUD/menus/cutscenes/audio · in-VR settings · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
-❓ Need from you   Q-007 Steam update setting (before Stage 1 hooks) · Q-006 OpenXR runtime Pimax→SteamVR (before Stage 2)
+❓ Need from you   Q-006 OpenXR runtime Pimax→SteamVR (before Stage 2)
 🐞 Open bugs   None
-▶ Next   You: set Steam to update only on launch (Q-007). Me: Stage 1 — find the game's camera.
+▶ Next   Me: rest of Stage 1 (main-camera pick, character position, tabletop view), then PLAYTEST-1 (flat, no headset).
 
 ---
 
@@ -26,7 +26,7 @@ Stage mapping from the wizard template: Stages 5–7 (physics hands, weapons, IK
 - [x] Build tools: Git 2.56.1, CMake 4.4.4, VS 2022 Build Tools, OpenXR SDK 1.1.65, MinHook 1.3.4 (D-003)
 - [x] Game launches flat once (by Claude, 2026-12-08); FSAA already 0; default 1024×768 fullscreen 120 Hz
 - [x] Back up untouched game folder — exe copied + all file hashes in `backups/stock-buildid-660/` (2026-12-08). Saves backed up after PLAYTEST-0 (`tools\backup_saves.ps1`)
-- [ ] Steam: set the game to update only when launched (Q-007). Exe SHA-256 `6EE3DC4C…54B00`, buildid 660 — recorded
+- [x] Steam: set the game to update only when launched (Q-007, done by you). Exe SHA-256 `6EE3DC4C…54B00`, buildid 660 — recorded
 - [ ] SteamVR works (any VR title); active OpenXR runtime is currently **Pimax** → switch to SteamVR (Q-006)
 - [x] `git init`, first commit of this scaffold
 - [x] Clone DR-89/fear-vr for reference; commit `85b3af16` + MIT recorded in D-002
@@ -50,7 +50,18 @@ Flags: `features.vr_enabled`, `features.stage0_marker`, `core.allow_unknown_exe`
 Exit: mod loads, logs, steps aside on request, game restorable.
 
 ### Stage 1 — Camera ownership (tabletop)
-- [ ] Find the view + projection matrices (frame capture → constant registers; names; value hunting)
+#### Stage 1 brief
+Goal: find the game's camera (view + projection) and the active character's position, and prove we can override the camera with a visible result.
+Known (exe strings, 2026-12-08): shaders are HLSL compiled at runtime (d3dx9_41, `CachedShaders\`); uniforms bound by semantic: `vs_view` (MTXVIEW), `projection` (MTXPROJECTION), `viewProj`, `worldViewProj`, `worldView`, `prevView`, `vs_projection_params` (zNear, zFar…), `vs_frustum_params`. Register slots assigned at compile time → read from each shader's constant table (CTAB).
+Unknowns: where the engine keeps its CPU-side camera (struct address, row/column layout); whether one write per frame before rendering is enough (or the engine recomputes from a "look-at" each frame); where the follow target (player position) lives.
+Hypotheses: H1 the per-frame `vs_view` upload equals the engine's CPU view matrix (maybe transposed) → a memory scan for those 16 floats finds the camera struct. H2 the camera struct also stores position/target vectors from which the view is rebuilt each frame — then we override position/target, or patch after the rebuild.
+Plan: recon flag (`diagnostics.recon`): CTAB parse on CreateVertexShader, shadow of VS constants, frame dump + memory scan on trigger files → analyse → override experiment (`camera.debug_offset`) → screenshot proof → then tabletop transform.
+Verify: harness + unit tests (CTAB parser, matrix math); my own screenshots of the camera moving; PLAYTEST-1 (flat).
+Risk: GPU-side-only override (rewriting constants) would leave culling/LOD on the game camera — only a fallback, logged if taken.
+Flags: `diagnostics.recon` (default off), `render.force_windowed` (dev aid, default off), `features.camera_hook` (default on), `camera.debug_raise` (test lift, default 0).
+Result so far: H1 half-right — the shader constants led to the "current camera" globals, but those are copies; hardware watchpoints traced the real source to `BuildView` (exe 0x9368F0), which turns each camera's world matrix into a view. Hooking it moves the camera for rendering *and* culling (no GPU-only fallback needed). Details in TARGET_PROFILE.
+- [x] Find the view + projection matrices — `BuildView` hook; camera visibly lifted with `camera.debug_raise` (2026-12-08)
+- [ ] Tell the main scene camera apart from the HUD's 3D cameras (5 cameras, ~11 BuildView calls per frame)
 - [ ] Find the follow camera's target (active character position)
 - [ ] Define table space: anchor = smoothed character position (configurable follow speed, deadzone), world scale factor (default: diorama-sized), yaw locked unless the user rotates
 - [ ] Replace the game's view with head pose in table space; no roll, shake or camera swings reach the head, in any state (cutscenes, boss cams, deaths, loading, flying, swimming, character switch, co-op)

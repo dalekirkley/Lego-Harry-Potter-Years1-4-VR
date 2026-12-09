@@ -27,3 +27,10 @@ Chose: our own `d3d9.dll` next to `LEGOHarryPotter.exe`; all 23 system exports f
 Rejected: rungs 1–2 (no official mod API or managed runtime exists for this engine); rung 4 general injector (unnecessary — the game loads d3d9.dll by name from its own folder).
 Safety rails: passthrough on safe-mode file, `features.vr_enabled=false`, or unknown exe hash. Uninstall verified against stock hashes.
 Bug found by the no-headset suite before any human test: a joinable `std::thread` (config watcher) at process exit → `std::terminate` → 0xC0000409 crash on every quit. Fixed by detaching the watcher; suite now fails any non-clean exit.
+
+### D-005 — SteamStub DRM: work with the running game only, never strip it
+Date: 2026-12-08  Stage: 1
+Found: the exe's `.text` section is encrypted on disk (entropy 8.00) and the entry point is in a `.bind` section — Valve SteamStub. Steam decrypts the code in memory at launch. Static analysis of the shipped file therefore sees noise (Ghidra: no functions, no xrefs).
+Chose: all code analysis happens at runtime from inside our mod (hooks, hardware watchpoints, register/stack capture), after Steam's own normal start-up. We do not run unpackers (e.g. Steamless), do not write a decrypted image to disk, and do not patch or bypass the DRM.
+Why: the skill and project rules forbid defeating/evading DRM; this approach is equivalent to what the d3d9 proxy already does and keeps the game files stock.
+Cost: no static decompilation — slower recon; hook points are found by observation and then located by code-byte signatures at runtime.

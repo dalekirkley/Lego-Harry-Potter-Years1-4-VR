@@ -26,6 +26,6 @@ Note 2026-12-08: game launched; settings live in `%APPDATA%\WB Games\LEGO® Harr
 Why: the PC currently sends all OpenXR apps to the Pimax runtime, but the Steam Frame runs through SteamVR. The mod would reach the wrong VR software. It's a system-wide setting — it also affects other OpenXR games (anything you play on a Pimax headset).
 Default: yes, switch to SteamVR (SteamVR → Settings → OpenXR → "Set SteamVR as OpenXR runtime"). The mod will also log which runtime it reached at startup.
 
-### Q-007 — OK to change Steam's update setting for LEGO Harry Potter to "only update when I launch it"?
+### Q-007 — OK to change Steam's update setting for LEGO Harry Potter to "only update when I launch it"? — ANSWERED (done by you; appmanifest AutoUpdateBehavior=1, checked 2026-12-08)
 Why: pins the game version (buildid 660) so a surprise update can't break the mod. It's currently "always keep updated".
 Default: yes — you do it in Steam (game → Properties → Updates).

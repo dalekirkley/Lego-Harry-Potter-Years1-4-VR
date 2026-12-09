@@ -24,6 +24,7 @@ HMODULE g_self = nullptr;
 std::once_flag g_once;
 Mode g_mode = Mode::Passthrough;
 const char* g_reason = "not started";
+bool g_knownBuild = false;
 std::wstring g_dir;
 
 std::wstring ModulePath(HMODULE m) {
@@ -59,7 +60,8 @@ void Start() {
     const auto cfg = live_config::Get();
 
     const std::string sha = Sha256File(exe);
-    const KnownBuild* build = FindKnownBuild(sha);
+    const ::lhpvr::KnownBuild* build = FindKnownBuild(sha);
+    g_knownBuild = build != nullptr;
     LOG_I("game exe sha256: %s (%s)", sha.empty() ? "<failed>" : sha.c_str(),
           build ? build->name : "UNKNOWN BUILD");
 
@@ -83,6 +85,7 @@ void SetModule(HMODULE self) { g_self = self; }
 void EnsureStarted() { std::call_once(g_once, Start); }
 Mode GetMode() { return g_mode; }
 const char* ModeReason() { return g_reason; }
+bool KnownBuild() { return g_knownBuild; }
 std::wstring ModDir() { return g_dir; }
 
 void Shutdown() {

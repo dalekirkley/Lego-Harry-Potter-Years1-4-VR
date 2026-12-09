@@ -1,0 +1,17 @@
+#pragma once
+
+// Camera ownership (Stage 1). Hooks the game's "build view matrix" function
+// (game build 660: LEGOHarryPotter.exe 0x9368F0, cdecl
+//   void BuildView(float outView[16], const float cameraWorld[16])
+// found by hardware watchpoints on the camera record; see TARGET_PROFILE).
+// After the game builds its view we may replace it; the game then computes
+// viewProj = view * proj from our matrix, so rendering and culling follow us.
+namespace lhpvr::camera_hook {
+
+bool Install();       // verifies the code signature first; false = not hooked (logged)
+bool Installed();
+unsigned CallsLastFrame();
+unsigned CamerasLastFrame();  // distinct camera objects seen last frame
+void OnPresent();
+
+}  // namespace lhpvr::camera_hook

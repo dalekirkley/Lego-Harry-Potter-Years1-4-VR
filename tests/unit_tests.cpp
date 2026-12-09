@@ -6,6 +6,11 @@
 
 #include "core/config.h"
 #include "core/version_check.h"
+#include "render/ctab.h"
+#include "render/view_math.h"
+
+#include <cmath>
+#include <cstring>
 #include "schema_gen.h"
 
 static int g_failed = 0, g_passed = 0;
@@ -76,6 +81,67 @@ int main() {
     // Known build table
     CHECK(FindKnownBuild("6EE3DC4C3062972545F9FF4C3F6707E5D493A42E8E15FAF1452ABBE509854B00") != nullptr);
     CHECK(FindKnownBuild("00") == nullptr);
+
+    // CTAB parser on hand-built vs_3_0 bytecode: two float4 constants + one sampler
+    {
+        std::vector<uint32_t> payload(7 + 3 * 5 + 8, 0);  // header, 3 infos, name bytes
+        uint8_t* base = reinterpret_cast<uint8_t*>(payload.data());
+        const uint32_t infoOff = 28, nameOff = 28 + 3 * 20;
+        uint32_t hdr[7] = {28, 0, 0xFFFE0300, 3, infoOff, 0, 0};
+        memcpy(base, hdr, sizeof(hdr));
+        auto info = [&](int i, uint32_t name, uint16_t set, uint16_t reg, uint16_t cnt) {
+            uint8_t* p = base + infoOff + i * 20;
+            memcpy(p, &name, 4);
+            memcpy(p + 4, &set, 2);
+            memcpy(p + 6, &reg, 2);
+            memcpy(p + 8, &cnt, 2);
+        };
+        info(0, nameOff, 2, 4, 4);       // "vs_view" c4..c7
+        info(1, nameOff + 8, 3, 0, 1);   // sampler -> ignored
+        info(2, nameOff + 12, 2, 8, 4);  // "proj"   c8..c11
+        memcpy(base + nameOff, "vs_view\0smp\0proj\0", 17);
+        std::vector<uint32_t> code = {0xFFFE0300};
+        const uint32_t len = static_cast<uint32_t>(payload.size() + 1);
+        code.push_back(0xFFFE | (len << 16));
+        code.push_back(0x42415443);
+        code.insert(code.end(), payload.begin(), payload.end());
+        code.push_back(0x02000001);  // some instruction token
+        code.push_back(0x0000FFFF);  // END
+        const size_t size = ShaderBytecodeSize(code.data(), code.size() * 4 + 64);
+        CHECK(size == code.size() * 4);
+        auto c = ParseShaderConstantTable(code.data(), size);
+        CHECK(c.size() == 2);
+        CHECK(c.size() == 2 && c[0].name == "vs_view" && c[0].registerIndex == 4 && c[0].registerCount == 4);
+        CHECK(c.size() == 2 && c[1].name == "proj" && c[1].registerIndex == 8);
+        // Truncated bytecode must not crash or read past the end
+        CHECK(ParseShaderConstantTable(code.data(), 12).empty());
+        CHECK(ShaderBytecodeSize(code.data(), 12) == 0);
+    }
+
+    // View math, using a real view matrix captured from the game (title screen)
+    {
+        const float v[16] = {0.89711f, -0.10780f, 0.42845f, 0, 0.0f, 0.96977f, 0.24400f, 0,
+                             -0.44180f, -0.21890f, 0.87000f, 0, 5.87057f, -16.91094f, 58.40990f, 1};
+        auto near = [](float a, float b) { return std::fabs(a - b) < 2e-3f; };
+        // InvertRigid(V) * V == identity
+        float inv[16], id[16];
+        InvertRigid(inv, v);
+        MatMul(id, inv, v);
+        bool ok = true;
+        for (int i = 0; i < 16; ++i) ok &= near(id[i], (i % 5 == 0) ? 1.f : 0.f);
+        CHECK(ok);
+        // Raising by r moves the camera's world position (row 3 of the inverse) by exactly +r in Y
+        float raised[16];
+        memcpy(raised, v, sizeof(v));
+        RaiseView(raised, 2.5f);
+        float camBefore[16], camAfter[16];
+        InvertRigid(camBefore, v);
+        InvertRigid(camAfter, raised);
+        CHECK(near(camAfter[12], camBefore[12]) && near(camAfter[13], camBefore[13] + 2.5f) &&
+              near(camAfter[14], camBefore[14]));
+        // ...and doesn't change where it looks (rotation rows untouched)
+        CHECK(memcmp(raised, v, 12 * sizeof(float)) == 0);
+    }
 
     std::printf("unit_tests: %d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;

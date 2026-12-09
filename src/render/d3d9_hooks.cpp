@@ -18,8 +18,20 @@
 #include "core/status.h"
 #include "core/system_d3d9.h"
 #include "diagnostics/log.h"
+#include "render/camera_hook.h"
+#include "render/recon.h"
 
 namespace {
+
+bool g_reconInstalled = false;
+
+// Dev aid (render.force_windowed): run in a window so logs/screenshots work.
+void ApplyWindowOverride(D3DPRESENT_PARAMETERS* pp) {
+    if (!pp || !lhpvr::live_config::Get()->GetBool("render.force_windowed") || pp->Windowed) return;
+    pp->Windowed = TRUE;
+    pp->FullScreen_RefreshRateInHz = 0;
+    LOG_I("render.force_windowed: switching device to windowed mode");
+}
 
 // vtable slots (from d3d9.h interface order)
 constexpr int kD3D9_CreateDevice = 16;
@@ -119,18 +131,23 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     }
     const auto cfg = lhpvr::live_config::Get();
     if (cfg->GetBool("features.stage0_marker")) DrawMarker(dev);
+    if (g_reconInstalled) lhpvr::recon::OnPresent();
+    lhpvr::camera_hook::OnPresent();
 
     if (!g_smokeLogged && GetTickCount() - g_firstFrameTick > 10000) {
         g_smokeLogged = true;
-        LOG_I("SMOKE: proxy=ok mode=ACTIVE device_hooked=%u frames=%u markers=%u flags=loaded "
-              "xr_runtime=n/a(stage2) controllers=n/a(stage3) assertions=none",
-              g_deviceHooked.load(), frame, g_markers.load());
+        LOG_I("SMOKE: proxy=ok mode=ACTIVE device_hooked=%u frames=%u markers=%u camera_hook=%s "
+              "buildview_calls/frame=%u cameras/frame=%u flags=loaded xr_runtime=n/a(stage2) "
+              "controllers=n/a(stage3) assertions=none",
+              g_deviceHooked.load(), frame, g_markers.load(), lhpvr::camera_hook::Installed() ? "on" : "off",
+              lhpvr::camera_hook::CallsLastFrame(), lhpvr::camera_hook::CamerasLastFrame());
     }
     return g_realPresent(dev, src, dst, wnd, dirty);
 }
 
 HRESULT STDMETHODCALLTYPE HookReset(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS* pp) {
     ++g_resets;
+    ApplyWindowOverride(pp);
     LogPresentParams("Reset", pp);
     const HRESULT hr = g_realReset(dev, pp);
     LOG_I("Reset -> 0x%08lX", hr);
@@ -139,6 +156,7 @@ HRESULT STDMETHODCALLTYPE HookReset(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS
 
 HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEVTYPE type, HWND focus,
                                            DWORD flags, D3DPRESENT_PARAMETERS* pp, IDirect3DDevice9** out) {
+    ApplyWindowOverride(pp);
     LogPresentParams("CreateDevice", pp);
     LOG_I("CreateDevice: adapter=%u type=%d flags=0x%08lX%s", adapter, type, flags,
           (flags & D3DCREATE_PUREDEVICE) ? " (PURE device)" : "");
@@ -150,6 +168,11 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
         ok &= Hook(VtableSlot(*out, kDevice_Reset), reinterpret_cast<void*>(&HookReset),
                    reinterpret_cast<void**>(&g_realReset), "IDirect3DDevice9::Reset");
         g_deviceHooked = ok ? 1 : 0;
+        lhpvr::camera_hook::Install();
+        if (lhpvr::live_config::Get()->GetBool("diagnostics.recon")) {
+            lhpvr::recon::InstallDeviceHooks(*out);
+            g_reconInstalled = true;
+        }
     }
     return hr;
 }

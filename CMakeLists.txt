@@ -41,7 +41,8 @@ target_compile_options(minhook PRIVATE /W0)
 # --- pure logic shared by the mod and the unit tests ---
 add_library(lhpvr_core STATIC
   src/core/config.cpp
-  src/core/version_check.cpp)
+  src/core/version_check.cpp
+  src/render/ctab.cpp)
 add_dependencies(lhpvr_core schema_gen)
 target_include_directories(lhpvr_core PUBLIC src ${CMAKE_BINARY_DIR}/gen)
 target_link_libraries(lhpvr_core PUBLIC bcrypt)
@@ -55,7 +56,10 @@ add_library(lhpvr_d3d9 SHARED
   src/core/config_live.cpp
   src/core/d3d9.def
   src/diagnostics/log.cpp
-  src/render/d3d9_hooks.cpp)
+  src/diagnostics/watch.cpp
+  src/render/d3d9_hooks.cpp
+  src/render/recon.cpp
+  src/render/camera_hook.cpp)
 target_link_libraries(lhpvr_d3d9 PRIVATE lhpvr_core minhook)
 set_target_properties(lhpvr_d3d9 PROPERTIES OUTPUT_NAME d3d9 PREFIX "")
 # Safe exception handlers are incompatible with naked asm stubs only if they

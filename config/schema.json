@@ -3,6 +3,10 @@
   "settings": {
     "features.vr_enabled":        { "type": "bool",  "default": true,  "section": "Features", "label": "VR on (off = play flat, mod steps aside)" },
     "features.stage0_marker":     { "type": "bool",  "default": true,  "section": "Diagnostics", "label": "Show 'mod loaded' marker square (top-left)" },
+    "features.camera_hook":       { "type": "bool",  "default": true,  "section": "Features", "label": "Camera hook (mod controls the game camera; needs game restart)" },
+    "camera.debug_raise":         { "type": "float", "default": 0.0,  "min": -50.0, "max": 50.0, "section": "Diagnostics", "label": "Test: lift the game camera by N units (0 = off)" },
+    "diagnostics.recon":          { "type": "bool",  "default": false, "section": "Diagnostics", "label": "Developer recon: shader names + frame dumps (needs game restart)" },
+    "render.force_windowed":      { "type": "bool",  "default": false, "section": "Rendering", "label": "Run the game in a window (developer aid; needs game restart)" },
     "core.allow_unknown_exe":     { "type": "bool",  "default": false, "section": "Diagnostics", "label": "Hook game versions the mod doesn't recognise (risky)" },
     "input.dominant_hand":        { "type": "enum",  "default": "left", "values": ["left", "right"], "section": "Input", "label": "Dominant hand" },
     "table.world_scale":          { "type": "float", "default": 0.1,  "min": 0.02, "max": 1.0, "section": "Table", "label": "World scale" },
