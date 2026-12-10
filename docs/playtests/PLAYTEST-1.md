@@ -34,3 +34,8 @@ The mod is already installed with normal settings. Write a word or two in "Resul
 When you're done, tell me "**PLAYTEST-1 done**" plus anything odd. I'll read the log and back up your save.
 
 **If something goes wrong:** tell me. The tabletop view can be switched off in seconds and the game goes back to its normal camera.
+
+## Result — 2026-12-09
+PASS: all items worked (user). Log clean (no warnings/errors). Save backed up to backups\saves\2026-12-09_190014.
+User notes → D-008: hold-to-fast-forward cutscenes (Stage 3); fade walls/roofs that hide Harry (Stage 4).
+

@@ -48,3 +48,14 @@ Chose: the game's own camera keeps running (gameplay logic still uses it), but a
 Also: the left stick is turned by (table heading − game camera heading) so "forward" means away from the viewer (`input.stick_table_relative`, gamepad only; the keyboard can't be turned this way — VR controllers come through the gamepad path in Stage 3).
 Why: keeps the world a stable model (Stage 1 exit) with the least interference in game logic.
 Open: the intro cutscene before the first gameplay frame has no character position, so it shows the game camera → Stage 8 (cutscenes on a screen). Wider headset field of view vs culling → Stage 2.
+
+### D-008 — Two player requests from PLAYTEST-1: cutscene fast-forward, see Harry through walls/roofs
+Date: 2026-12-09  Stage: 1 gate
+Requested by the user after PLAYTEST-1 passed.
+1. **Fast-forward cutscenes (player feature)** → Stage 3, flag `cutscene.fast_forward_hold` (default on). Hold a controller button during a cutscene to play it at ~4× speed; release to return to normal. Reuses the game-clock speed-up from D-006, but only while held *and* only while a cutscene is detected (signal: BuildView camera pattern, D-006 bonus finding; no active-character control). Head tracking is unaffected — it runs in the separate 64-bit VR host with its own clock, and the mod's own table smoothing will be switched to an unscaled clock. Known risk: speech audio may skip or pitch — logged if so.
+2. **Fade walls and roofs that hide Harry** → Stage 4, flag `render.occlusion_fade` (default on). Hypothesis ladder, tried in order, each descent logged here:
+   a. Does the game already have its own fade-when-blocking system we can drive with our head position? (assumed not — check first, it's cheapest)
+   b. Roof cutaway: a D3D9 clip plane removes scene geometry above Harry's head + `table.cutaway_height_m`; ceilings and roofs disappear, floors and walls stay.
+   c. Walls: per draw, test whether the object lies between the viewer's eyes and Harry; draw it see-through (fade over ~0.2 s, never a pop).
+   d. Fallback: draw Harry's outline on top of any wall that hides him (a common "x-ray" silhouette).
+Why Stage 4 and not sooner: the per-eye rendering in Stage 2 changes how each frame is drawn, so a fade built now would be rebuilt; both need only the flat preview to develop, so they don't cost headset time.

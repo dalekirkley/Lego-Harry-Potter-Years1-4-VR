@@ -4,16 +4,16 @@ Mode: agentic
 Gate: hard (Stages 0–4), revisit after Stage 4
 
 ## Status — LEGO Harry Potter 1–4 VR (Tabletop) — 2026-12-09
-Mode: agentic | Gate: hard | Stage 1 of 10 (Stage 0 passed 2026-12-08)
+Mode: agentic | Gate: hard | Stage 2 of 10 (Stage 0 passed 2026-12-08, Stage 1 passed 2026-12-09)
 
-✅ Built and tested   Stage 0: mod loads in the game, log, settings file with live reload, safe mode, version check, uninstall-to-stock, "mod loaded" marker (PLAYTEST-0 passed)
-🔧 Built, not yet tested   Stage 1 tabletop view (flat preview): the game is shown as a model on a table that follows Harry; stick "forward" = away from you. Waiting on PLAYTEST-1
+✅ Built and tested   Stage 0: mod loads, log, live settings, safe mode, version check, uninstall, marker (PLAYTEST-0) · Stage 1: tabletop view (flat preview) — table follows Harry, stick "forward" = away from you (PLAYTEST-1)
+🔧 Built, not yet tested   Nothing
 🚧 In progress   Nothing
-⬜ Not started   Stereo · Frame controls as gamepad (handedness swap) · table controls/comfort · HUD/menus/cutscenes/audio · in-VR settings · packaging
+⬜ Not started   Stereo · Frame controls as gamepad (handedness swap) + hold-to-fast-forward cutscenes · table controls/comfort + fade walls/roofs hiding Harry · HUD/menus/cutscenes/audio · in-VR settings · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
 ❓ Need from you   Q-006 OpenXR runtime Pimax→SteamVR (before Stage 2)
 🐞 Open bugs   None
-▶ Next   You: PLAYTEST-1 (flat, no headset, ~15 min) — `docs/playtests/PLAYTEST-1.md`.
+▶ Next   You: answer Q-006 (switch OpenXR to SteamVR), then Stage 2 (stereo) starts.
 
 ---
 
@@ -67,6 +67,7 @@ Result so far: H1 half-right — the shader constants led to the "current camera
 - [~] Replace the game's view with head pose in table space — done with a fixed preview head (`table.preview_*`) until Stage 2 supplies the real head; game camera swings/shake/roll never reach it. Pause menu checked. Cutscenes *before* the first gameplay frame (intro) still use the game camera — handled in Stage 8 (cutscene screen). Stick turned to table heading (`input.stick_table_relative`; gamepad only — keyboard stays game-camera-relative until Stage 3)
 - [~] Culling: follows our camera, nothing clipped in the flat preview. The headset's wider view may need the frustum widened — moved to Stage 2 with the projection work
 Exit: looking around is 1:1, world feels like a stable model, no forced motion anywhere.
+Gate: PLAYTEST-1 passed 2026-12-09 (all 13 items). User requests filed as D-008 (cutscene fast-forward → Stage 3; wall/roof fade → Stage 4).
 
 ### Stage 2 — Stereo
 - [ ] Per-eye rendering from runtime view/projection (ladder: per-eye passes → dual passes; log any descent)
@@ -81,6 +82,7 @@ Exit: correct depth, no doubled post effects, comfortable at 72 Hz.
 - [ ] Handedness: dominant/off-hand abstraction, **left default**, swap works end to end
 - [ ] Haptics `pulse(hand, strength, duration)` (stud pickup, hit, spell)
 - [ ] Desktop simulator (`src/sim/`) drives head + hands from keyboard/mouse
+- [ ] Hold a button to fast-forward cutscenes (~4×), only while a cutscene is detected (`cutscene.fast_forward_hold`, D-008)
 Exit: whole game playable on the controllers, either hand.
 
 ### Stage 4 — Comfort + table controls (seated)
@@ -88,7 +90,8 @@ Exit: whole game playable on the controllers, either hand.
 - [ ] Follow modes: smooth follow / snap-to-room / manual; follow speed
 - [ ] Vignette during fast table moves; fade on level transitions
 - [ ] Respect play boundary; never draw over it
-Exit: hours-long seated play without discomfort.
+- [ ] See Harry through walls and roofs: roofs/ceilings cut away above his head, walls between you and him fade (smoothly, never pop); outline fallback (`render.occlusion_fade`, D-008 ladder)
+Exit: hours-long seated play without discomfort; Harry is never hidden behind a wall or roof for more than a moment.
 
 ### Stage 5T — Table interaction
 - [ ] Grab the world with one hand to drag, two hands to rotate/scale
