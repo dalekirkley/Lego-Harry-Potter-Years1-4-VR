@@ -7,13 +7,13 @@ Gate: hard (Stages 0–4), revisit after Stage 4
 Mode: agentic | Gate: hard | Stage 2 of 10 (Stage 0 passed 2026-12-08, Stage 1 passed 2026-12-09)
 
 ✅ Built and tested   Stage 0: mod loads, log, live settings, safe mode, version check, uninstall, marker (PLAYTEST-0) · Stage 1: tabletop view (flat preview) — table follows Harry, stick "forward" = away from you (PLAYTEST-1)
-🔧 Built, not yet tested   Nothing
+🔧 Built, not yet tested   Stage 2: stereo 3D in the headset — head tracking, table placed in front of you, L3+R3 recenter, flat screen in menus (PLAYTEST-2)
 🚧 In progress   Nothing
-⬜ Not started   Stereo · Frame controls as gamepad (handedness swap) + hold-to-fast-forward cutscenes · table controls/comfort + fade walls/roofs hiding Harry · HUD/menus/cutscenes/audio · in-VR settings · packaging
+⬜ Not started   Frame controls as gamepad (handedness swap) + hold-to-fast-forward cutscenes · table controls/comfort + fade walls/roofs hiding Harry · HUD/menus/cutscenes/audio · in-VR settings · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
-❓ Need from you   Q-006 OpenXR runtime Pimax→SteamVR (before Stage 2)
-🐞 Open bugs   None
-▶ Next   You: answer Q-006 (switch OpenXR to SteamVR), then Stage 2 (stereo) starts.
+❓ Need from you   Nothing
+🐞 Open bugs   BUG-001 (sev-3): stereo runs 64–69 pairs/s, not a full 72; picture softer than the headset can show — fix planned in Stage 9
+▶ Next   You: run PLAYTEST-2 in the headset.
 
 ---
 
@@ -27,7 +27,7 @@ Stage mapping from the wizard template: Stages 5–7 (physics hands, weapons, IK
 - [x] Game launches flat once (by Claude, 2026-12-08); FSAA already 0; default 1024×768 fullscreen 120 Hz
 - [x] Back up untouched game folder — exe copied + all file hashes in `backups/stock-buildid-660/` (2026-12-08). Saves backed up after PLAYTEST-0 (`tools\backup_saves.ps1`)
 - [x] Steam: set the game to update only when launched (Q-007, done by you). Exe SHA-256 `6EE3DC4C…54B00`, buildid 660 — recorded
-- [ ] SteamVR works (any VR title); active OpenXR runtime is currently **Pimax** → switch to SteamVR (Q-006)
+- [x] SteamVR works; active OpenXR runtime switched from Pimax to SteamVR (Q-006, done 2026-12-09; host check: SteamVR/OpenXR 2.19.6, RTX 4090)
 - [x] `git init`, first commit of this scaffold
 - [x] Clone DR-89/fear-vr for reference; commit `85b3af16` + MIT recorded in D-002
 
@@ -70,10 +70,11 @@ Exit: looking around is 1:1, world feels like a stable model, no forced motion a
 Gate: PLAYTEST-1 passed 2026-12-09 (all 13 items). User requests filed as D-008 (cutscene fast-forward → Stage 3; wall/roof fade → Stage 4).
 
 ### Stage 2 — Stereo
-- [ ] Per-eye rendering from runtime view/projection (ladder: per-eye passes → dual passes; log any descent)
-- [ ] Frames to headset via the fear-vr-style bridge (32-bit proxy ↔ 64-bit OpenXR host, shared memory)
-- [ ] Shadows, reflections, water, bloom/post: no eye-locked artifacts
-- [ ] Scale check: a minifig looks like a believable toy size at default scale
+- [~] Per-eye rendering from runtime view/projection — alternate-eye frames (left, right, left…), each with the headset eye pose and lens (D-009). Built; headset check in PLAYTEST-2
+- [~] Frames to headset via fear-vr's 64-bit host (`lhpvr-host.exe`) + our bridge (`src/vr/xr_bridge.cpp`), flag `features.vr_enabled`; worker-thread copy `vr.copy_worker` (off). Verified without headset: host 72 fps, 64–69 pairs/s (BUG-001)
+- [~] Shadows, reflections, water, bloom/post: frame grabs look normal (lighting, chandelier, floor); headset check in PLAYTEST-2
+- [~] Scale check: a minifig looks like a believable toy size at default scale — PLAYTEST-2
+- [x] Table placed 0.45 m in front of and 0.40 m below your head when play starts; recenter = hold both sticks in (L3+R3) for half a second
 Exit: correct depth, no doubled post effects, comfortable at 72 Hz.
 
 ### Stage 3 — Input + simulator

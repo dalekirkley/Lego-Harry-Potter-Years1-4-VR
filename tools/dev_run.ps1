@@ -24,7 +24,9 @@ function Write-Ini([double]$scale) {
 
 Get-Process LEGOHarryPotter -ErrorAction SilentlyContinue | Stop-Process
 Start-Sleep 3
-& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'install.ps1') | Select-Object -First 1
+$installOut = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'install.ps1')  # read it all: cutting the pipe short stops the copy
+if ($LASTEXITCODE) { throw "install failed: $installOut" }
+$installOut | Select-Object -First 2
 Write-Ini $Speed
 if (Test-Path $log) { Remove-Item $log }
 $start = Get-Date

@@ -236,6 +236,36 @@ int main() {
         const float wx = ox * g[0] + oy * g[8], wz = ox * g[2] + oy * g[10];
         CHECK(near(wx, 0) && near(wz, 1));  // table forward (yaw 0) = +Z
     }
+    // headset pose -> game eye camera (Stage 2)
+    {
+        using namespace lhpvr::table;
+        auto close = [](float a, float b) { return std::fabs(a - b) < 1e-3f; };
+        float ax[9];
+        XrQuatToLhAxes(0, 0, 0, 1, ax);  // identity: looking -z in OpenXR = +z in the game
+        CHECK(close(ax[0], 1) && close(ax[4], 1) && close(ax[8], 1) && close(ax[6], 0));
+        const float s = 0.70710678f;
+        XrQuatToLhAxes(0, s, 0, s, ax);  // turned 90 deg left in OpenXR (+Y rotation)
+        CHECK(close(ax[6], -1) && close(ax[8], 0));            // looks toward -x (left)
+        CHECK(close(ax[0], 0) && close(ax[2], 1));             // right axis now points away (+z)
+        const Vec3 p = XrToLh(0.1f, 1.2f, -0.3f);
+        CHECK(close(p.x, 0.1f) && close(p.y, 1.2f) && close(p.z, 0.3f));
+        // table placed in front of / below a head looking straight ahead
+        XrQuatToLhAxes(0, 0, 0, 1, ax);
+        const RoomTable t = PlaceTable({0, 1.15f, 0}, ax, 0.40f, 0.45f);
+        CHECK(close(t.yaw, 0) && close(t.center.y, 0.70f) && close(t.center.z, 0.40f));
+        // that same head, seen through EyeCamera, is the flat preview camera position
+        float cam[16];
+        EyeCamera(cam, {10, 0, 20}, 0.0f, 0.1f, t, {0, 1.15f, 0}, ax);
+        CHECK(close(cam[12], 10) && close(cam[13], 4.5f) && close(cam[14], 16.0f) && close(cam[10], 1) && close(cam[15], 1));
+        // table heading 90 deg in the game: the eye sits 4 units "behind" along -x
+        EyeCamera(cam, {0, 0, 0}, 1.5707963f, 0.1f, t, {0, 1.15f, 0}, ax);
+        CHECK(close(cam[12], -4.0f) && close(cam[14], 0) && close(cam[8], 1));
+        // lens from a symmetric 100 x 90 degree view
+        float fovV = 0, hw = 0;
+        CHECK(LensFromFov(-0.8727f, 0.8727f, 0.7854f, -0.7854f, fovV, hw));
+        CHECK(close(fovV, 1.5708f) && close(hw, std::tan(0.7854f) / std::tan(0.8727f)));
+        CHECK(!LensFromFov(0, 0, 0, 0, fovV, hw));
+    }
 
     std::printf("unit_tests: %d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;

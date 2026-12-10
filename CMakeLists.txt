@@ -59,12 +59,17 @@ add_library(lhpvr_d3d9 SHARED
   src/diagnostics/log.cpp
   src/diagnostics/watch.cpp
   src/diagnostics/mem_scan.cpp
+  src/diagnostics/frame_grab.cpp
   src/render/d3d9_hooks.cpp
   src/render/recon.cpp
   src/render/camera_hook.cpp
   src/render/tabletop.cpp
   src/input/xinput_hook.cpp
-  src/core/time_scale.cpp)
+  src/core/time_scale.cpp
+  src/vr/xr_bridge.cpp)
+# fear-vr's shared IPC contract (MIT, pinned checkout) - the 64-bit host is
+# built from the same headers (host/CMakeLists.txt).
+target_include_directories(lhpvr_d3d9 PRIVATE ${CMAKE_SOURCE_DIR}/third_party/fear-vr/src/common)
 target_link_libraries(lhpvr_d3d9 PRIVATE lhpvr_core minhook)
 set_target_properties(lhpvr_d3d9 PROPERTIES OUTPUT_NAME d3d9 PREFIX "")
 # Safe exception handlers are incompatible with naked asm stubs only if they

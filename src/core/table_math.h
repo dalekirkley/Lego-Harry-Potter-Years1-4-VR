@@ -47,6 +47,71 @@ inline void TableCamera(float* out, Vec3 anchor, float tableYaw, float scale, Ve
     CameraWorld(out, tableYaw + headYaw, headPitch, Add(anchor, offsetUnits));
 }
 
+// ---- Headset (Stage 2) ------------------------------------------------------
+// OpenXR poses are right-handed (x right, y up, z toward the viewer, camera
+// looks down -z). The game is left-handed (camera looks down +z). Mirroring z
+// converts between them.
+
+// An OpenXR position (metres) in the game's left-handed axes.
+inline Vec3 XrToLh(float x, float y, float z) { return {x, y, -z}; }
+
+// An OpenXR orientation (unit quaternion x,y,z,w) as left-handed camera axes:
+// rows[0..2] = right, rows[3..5] = up, rows[6..8] = forward (look direction).
+inline void XrQuatToLhAxes(float qx, float qy, float qz, float qw, float* rows) {
+    const float c0[3] = {1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy + qw * qz), 2 * (qx * qz - qw * qy)};
+    const float c1[3] = {2 * (qx * qy - qw * qz), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz + qw * qx)};
+    const float c2[3] = {2 * (qx * qz + qw * qy), 2 * (qy * qz - qw * qx), 1 - 2 * (qx * qx + qy * qy)};
+    const float r[9] = {c0[0], c0[1], -c0[2], c1[0], c1[1], -c1[2], -c2[0], -c2[1], c2[2]};
+    for (int k = 0; k < 9; ++k) rows[k] = r[k];
+}
+
+// Where the table sits in the room (left-handed metres): its centre and the
+// heading that points "away from the viewer" across it.
+struct RoomTable {
+    Vec3 center;
+    float yaw = 0.0f;
+};
+
+// Place the table in front of a seated head: `distance` metres ahead along the
+// head's heading and `height` metres below it (same numbers as the flat preview).
+inline RoomTable PlaceTable(Vec3 headLh, const float* headAxes, float distance, float height) {
+    RoomTable t;
+    t.yaw = std::atan2(headAxes[6], headAxes[8]);
+    t.center = Add(headLh, RotateYaw({0.0f, -height, distance}, t.yaw));
+    return t;
+}
+
+// Game camera world matrix for one eye: the eye's room pose is taken relative
+// to the table, shrunk to game units, and laid onto the game world at `anchor`
+// with the table's game heading `tableYaw`.
+inline void EyeCamera(float* out, Vec3 anchor, float tableYaw, float scale, const RoomTable& room, Vec3 eyeLh,
+                      const float* eyeAxes) {
+    const float a = tableYaw - room.yaw;
+    const Vec3 pos = Add(anchor, Mul(RotateYaw(Sub(eyeLh, room.center), a), 1.0f / scale));
+    for (int r = 0; r < 3; ++r) {
+        const Vec3 axis = RotateYaw({eyeAxes[r * 3], eyeAxes[r * 3 + 1], eyeAxes[r * 3 + 2]}, a);
+        out[r * 4 + 0] = axis.x;
+        out[r * 4 + 1] = axis.y;
+        out[r * 4 + 2] = axis.z;
+        out[r * 4 + 3] = 0.0f;
+    }
+    out[12] = pos.x;
+    out[13] = pos.y;
+    out[14] = pos.z;
+    out[15] = 1.0f;
+}
+
+// The game's lens from an OpenXR field of view (angles in radians, left/down
+// negative): vertical FOV and height/width ratio of the view. Symmetric views
+// only (the host sends symmetric ones); returns false for nonsense input.
+inline bool LensFromFov(float left, float right, float up, float down, float& fovV, float& hOverW) {
+    const float halfH = 0.5f * (right - left), halfV = 0.5f * (up - down);
+    if (!(halfH > 0.1f && halfH < 1.5f && halfV > 0.1f && halfV < 1.5f)) return false;
+    fovV = 2.0f * halfV;
+    hOverW = std::tan(halfV) / std::tan(halfH);
+    return true;
+}
+
 // Move the table anchor toward the followed character.
 //   speed 0 = never follow, 1 = fastest (rate 10/s); the anchor only moves
 //   once the character is more than `deadzone` units away from it, and jumps

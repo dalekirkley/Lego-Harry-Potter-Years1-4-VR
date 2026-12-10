@@ -2,8 +2,11 @@
 
 #include <windows.h>
 
+#include <atomic>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
+#include <string>
 
 #include "core/config.h"
 #include "core/entry.h"
@@ -11,6 +14,7 @@
 #include "diagnostics/log.h"
 #include "render/camera_hook.h"
 #include "render/view_math.h"
+#include "vr/xr_bridge.h"
 
 namespace lhpvr::tabletop {
 namespace {
@@ -30,6 +34,28 @@ bool g_haveYaws = false;
 table::Vec3 g_anchor;
 bool g_anchorValid = false;
 LARGE_INTEGER g_lastTick{};
+
+// Headset: where the table sits in the room, and the lens for the next eye.
+table::RoomTable g_room;
+bool g_roomValid = false;
+uint32_t g_roomGeneration = 0;
+bool g_lensValid = false;
+float g_lensFov = 0.0f, g_lensHw = 0.0f;
+
+std::atomic<bool> g_recenterAsked{false};
+
+// Recenter: controller combo (RequestRecenter) or the file `lhpvr_recenter`.
+bool RecenterRequested() {
+    if (g_recenterAsked.exchange(false)) return true;
+    static DWORD lastPoll = 0;
+    const DWORD now = GetTickCount();
+    if (now - lastPoll < 250) return false;
+    lastPoll = now;
+    const std::wstring path = entry::ModDir() + L"\\lhpvr_recenter";
+    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return false;
+    DeleteFileW(path.c_str());
+    return true;
+}
 
 bool ReadPlayer(table::Vec3& out) {
     float m[16];
@@ -75,12 +101,31 @@ void OnPresent() {
         }
     }
 
+    const bool active = want && g_anchorValid;
+    xr_bridge::SetWantStereo(active);
+    const xr_bridge::EyeTarget eye = xr_bridge::NextEye();
+    const float scale = static_cast<float>(cfg->GetFloat("table.world_scale"));
+    const float d = static_cast<float>(cfg->GetFloat("table.preview_distance_m"));
+    const float h = static_cast<float>(cfg->GetFloat("table.preview_height_m"));
+    float axes[9];
+    if (eye.valid) table::XrQuatToLhAxes(eye.quat[0], eye.quat[1], eye.quat[2], eye.quat[3], axes);
+    if (eye.valid && eye.stereo && (!g_roomValid || eye.recenterGeneration != g_roomGeneration || RecenterRequested())) {
+        const table::Vec3 head = table::XrToLh(eye.headPos[0], eye.headPos[1], eye.headPos[2]);
+        g_room = table::PlaceTable(head, axes, d, h);
+        g_roomValid = true;
+        g_roomGeneration = eye.recenterGeneration;
+        LOG_I("tabletop: table placed in the room at (%.2f %.2f %.2f) m, heading %.0f deg (head at %.2f %.2f %.2f)",
+              g_room.center.x, g_room.center.y, g_room.center.z, g_room.yaw * 57.29578f, head.x, head.y, head.z);
+    }
+
     AcquireSRWLockExclusive(&g_lock);
-    g_active = want && g_anchorValid;
-    if (g_active) {
-        const float scale = static_cast<float>(cfg->GetFloat("table.world_scale"));
-        const float d = static_cast<float>(cfg->GetFloat("table.preview_distance_m"));
-        const float h = static_cast<float>(cfg->GetFloat("table.preview_height_m"));
+    g_active = active;
+    g_lensValid = false;
+    if (g_active && eye.valid && eye.stereo) {
+        const table::Vec3 p = table::XrToLh(eye.pos[0], eye.pos[1], eye.pos[2]);
+        table::EyeCamera(g_view, g_anchor, g_tableYaw, scale, g_room, p, axes);
+        g_lensValid = table::LensFromFov(eye.fov[0], eye.fov[1], eye.fov[2], eye.fov[3], g_lensFov, g_lensHw);
+    } else if (g_active) {
         table::TableCamera(g_view, g_anchor, g_tableYaw, scale, {0.0f, h, -d}, 0.0f, std::atan2(h, d));
     }
     g_haveYaws = g_active && haveGame;
@@ -107,6 +152,20 @@ void Replace(const float* gameCam, const float* frameMain, float* out) {
         MatMul(out, rel, g_view);
     }
     ReleaseSRWLockShared(&g_lock);
+}
+
+void RequestRecenter() {
+    g_recenterAsked = true;
+    LOG_I("tabletop: recenter requested");
+}
+
+bool Lens(float& fovV, float& hOverW) {
+    AcquireSRWLockShared(&g_lock);
+    const bool ok = g_active && g_lensValid;
+    fovV = g_lensFov;
+    hOverW = g_lensHw;
+    ReleaseSRWLockShared(&g_lock);
+    return ok;
 }
 
 bool Headings(float& tableYaw, float& gameYaw) {

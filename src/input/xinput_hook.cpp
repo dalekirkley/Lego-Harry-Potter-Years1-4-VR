@@ -64,12 +64,34 @@ void RotateMoveStick(XINPUT_GAMEPAD& pad) {
     pad.sThumbLY = clamp(oy);
 }
 
+// Headset: hold both sticks pressed in (L3 + R3) for half a second to re-place
+// the table in front of you (recenter). Edge-triggered: once per hold.
+void WatchRecenterCombo(const XINPUT_GAMEPAD& pad) {
+    static DWORD heldSince = 0;
+    static bool fired = false;
+    const WORD both = XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB;
+    if ((pad.wButtons & both) != both) {
+        heldSince = 0;
+        fired = false;
+        return;
+    }
+    const DWORD now = GetTickCount();
+    if (!heldSince) heldSince = now;
+    if (!fired && now - heldSince >= 500) {
+        fired = true;
+        tabletop::RequestRecenter();
+    }
+}
+
 DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
     ++g_polls;
     DWORD r = g_realGetState(user, state);
     if (user != 0 || !state) return r;
     if (!g_inject) {
-        if (r == ERROR_SUCCESS) RotateMoveStick(state->Gamepad);
+        if (r == ERROR_SUCCESS) {
+            WatchRecenterCombo(state->Gamepad);
+            RotateMoveStick(state->Gamepad);
+        }
         return r;
     }
     // Pad 0 always reads as connected while injection is on, so the game never
@@ -89,6 +111,7 @@ DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
     if (inj & press::kStickLeft) state->Gamepad.sThumbLX = -32768;
     if (inj & press::kStickRight) state->Gamepad.sThumbLX = 32767;
     state->dwPacketNumber += g_packet;
+    WatchRecenterCombo(state->Gamepad);
     RotateMoveStick(state->Gamepad);  // after injection, so test scripts see what a real pad would
     return r;
 }

@@ -11,3 +11,5 @@ third_party/openxr-sdk/
 third_party/minhook/
 # Game backups: never commit or redistribute game files
 backups/
+
+build-host/

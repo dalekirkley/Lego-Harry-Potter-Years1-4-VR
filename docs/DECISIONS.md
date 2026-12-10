@@ -59,3 +59,14 @@ Requested by the user after PLAYTEST-1 passed.
    c. Walls: per draw, test whether the object lies between the viewer's eyes and Harry; draw it see-through (fade over ~0.2 s, never a pop).
    d. Fallback: draw Harry's outline on top of any wall that hides him (a common "x-ray" silhouette).
 Why Stage 4 and not sooner: the per-eye rendering in Stage 2 changes how each frame is drawn, so a fade built now would be rebuilt; both need only the flat preview to develop, so they don't cost headset time.
+
+### D-009 — Stereo: fear-vr's 64-bit host + our own D3D9 bridge, alternate-eye frames
+Date: 2026-12-09  Stage: 2
+- **Host:** fear-vr's x64 OpenXR host, built unmodified (`host/CMakeLists.txt` → `lhpvr-host.exe`, /MD runtime), launched by the mod with `--exit-on-game-disconnect`. It talks to SteamVR (Q-006), paces at 72 Hz, uses STAGE space (LOCAL_FLOOR not offered), forces a symmetric FOV, and shows a flat screen in menus.
+- **Bridge (`src/vr/xr_bridge.cpp`, flag `features.vr_enabled`):** protocol v6 shared memory. The game draws **alternate eyes** — left, then right for the same headset request (AFR). The camera hook puts each eye's camera into BuildView, and the lens is set through the camera FOV parameter (+0x40) and its aspect (+0x48), restored for other cameras.
+- **Copy path:** classic D3D9 can't share textures. Each eye goes back buffer → GetRenderTargetData into system memory → a D3D9Ex helper device texture that aliases that memory (zero-copy) → UpdateSurface into a shared texture → READY.
+- **Placement:** the table is placed 0.45 m in front of and 0.40 m below the head when gameplay starts. Recenter by holding both sticks in (L3+R3) for 0.5 s, or with the trigger file `lhpvr_recenter`. Monitor vsync is off while VR is on.
+- **Performance (measured without a headset, 2026-12-09):** host 72 fps; game 64–69 pairs/s; 30–40 of every 300 headset frames show a reused image. That reuse is covered by SteamVR's rotation correction, but small judder is possible. Per frame: the game draws in ~2.2 ms, and the bridge waits ~4.6 ms for the picture to come back from the GPU. The bridge is the limit, not the game (the game alone runs ~135 frames/s).
+- **Tried and kept off:** a worker thread that collects pictures in parallel (flag `vr.copy_worker`, default off). It needs a multithreaded device, which made the game itself slower (~7 ms/frame), so there was no net gain.
+- **Fallback recorded (not silent):** eye images are 1920×1080 (the game window size), well below the headset's 2688×2880. The image is softer than native. Fix later in Stage 9 polish: render target upscale or a D3D9Ex device upgrade (true GPU sharing, removes the readback wait, likely reaches 72). Logged as BUG-001 (sev-3).
+- Attribution: THIRD_PARTY_NOTICES.md.

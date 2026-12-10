@@ -47,7 +47,7 @@ Invoke-Scenario 'unknown exe -> mod steps aside (default settings)' -IniText $nu
 Invoke-Scenario 'override on -> hooks, marker visible, smoke line' -IniText $allow -Seconds 11 `
     -Expect @{ active = 1; hooked = 1; frames = '>100'; markers = '>100'; marker_pixel = 1; outside_pixel = '1428C8' } `
     -LogMust @('mode: ACTIVE', 'hook IDirect3DDevice9::Present installed', 'first frame presented', 'SMOKE: proxy=ok') `
-    -LogMustNot @('\[ERROR\]', '\[WARN \]')
+    -LogMustNot @('\[ERROR\]', '\[WARN \](?!.*lhpvr-host\.exe not found)')  # the harness folder has no headset host
 
 Invoke-Scenario 'safe-mode file -> steps aside' -IniText $allow -SafeFile `
     -Expect @{ active = 0; hooked = 0; marker_pixel = 0 } -LogMust @('safe-mode file present')

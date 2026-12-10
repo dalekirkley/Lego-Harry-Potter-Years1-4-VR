@@ -1,0 +1,659 @@
+#include "vr/xr_bridge.h"
+
+#include <windows.h>
+#include <d3d9.h>
+
+#include <atomic>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+#include "core/config.h"
+#include "core/entry.h"
+#include "core/system_d3d9.h"
+#include "diagnostics/log.h"
+// fear-vr's shared contract (MIT): identical layout in the 32- and 64-bit builds.
+#include "ipc_names.h"
+#include "protocol.h"
+#include "protocol_utils.h"
+
+namespace lhpvr::xr_bridge {
+namespace {
+
+constexpr DWORD kRequestWaitMs = 20;  // longest we hold the game for a new headset frame (fear-vr AD-021)
+
+// ---- shared memory + events ---------------------------------------------------
+HANDLE g_mapping = nullptr, g_frameReady = nullptr, g_slotConsumed = nullptr, g_requestEvent = nullptr;
+FearVrSharedHeader* g_shared = nullptr;
+uint64_t g_session = 0;
+HANDLE g_hostProcess = nullptr;
+bool g_started = false;
+const char* g_status = "off";
+
+// ---- helper D3D9Ex device that owns the shared textures -------------------------
+using Direct3DCreate9Ex_t = HRESULT(WINAPI*)(UINT, IDirect3D9Ex**);
+IDirect3D9Ex* g_d3dEx = nullptr;
+IDirect3DDevice9Ex* g_devEx = nullptr;
+HWND g_helperWnd = nullptr;
+UINT g_w = 0, g_h = 0;
+IDirect3DTexture9* g_tex[FEARVR_EYE_COUNT][FEARVR_SLOTS_PER_EYE] = {};
+// Per eye (index 0/1): the game device reads the back buffer into gameSys
+// (asynchronously - collected a frame later or after the headset wait), then
+// it is copied into exSys on the helper device and uploaded to the slot texture.
+IDirect3DSurface9* g_exSys[2] = {};
+IDirect3DSurface9* g_gameSys[2] = {};
+// Zero-copy variant: a helper-device texture that uses gameSys's own memory
+// (D3D9Ex accepts a system-memory pointer as the "shared handle" of a
+// SYSTEMMEM texture), so the CPU never copies the image. Null: memcpy path.
+IDirect3DTexture9* g_exAlias[2] = {};
+IDirect3DQuery9* g_exQuery = nullptr;
+IDirect3DQuery9* g_gameQuery = nullptr;  // on the game device: used only to flush queued work to the GPU
+
+uint64_t g_generation = 0;
+
+// ---- eye sequencing -------------------------------------------------------------
+SRWLOCK g_lock = SRWLOCK_INIT;
+enum class Kind { None, Mono, Stereo };
+struct FrameJob {
+    Kind kind = Kind::None;
+    int eye = 0;
+    FearVrRenderRequest req{};
+};
+FrameJob g_job;            // what the frame being drawn right now was set up for
+EyeTarget g_next;          // published to the camera code for the next frame
+int g_pairSlot = -1;       // slot index holding the left eye while the right is drawn
+uint64_t g_lastDone = 0;   // newest request id already handed to the host
+std::atomic<bool> g_wantStereo{false};
+
+// stats
+uint64_t g_pairs = 0, g_monoFrames = 0, g_dropped = 0, g_waitTimeouts = 0;
+double g_copyMsSum = 0, g_copyMsMax = 0, g_partMs[4] = {};
+double g_gameMs = 0, g_waitMs = 0, g_bridgeMs = 0;  // per 10 s window: outside OnPresent, waiting for the headset, inside
+uint64_t g_presents = 0;
+LARGE_INTEGER g_leaveTick{};
+double QpcMs(const LARGE_INTEGER& a, const LARGE_INTEGER& b) {
+    LARGE_INTEGER f;
+    QueryPerformanceFrequency(&f);
+    return 1000.0 * static_cast<double>(b.QuadPart - a.QuadPart) / static_cast<double>(f.QuadPart);
+}
+uint64_t g_copySamples = 0;
+
+volatile LONG* AtomicState(FearVrSlot& s) { return reinterpret_cast<volatile LONG*>(&s.state); }
+
+bool ReadRequest(FearVrRenderRequest& out) {
+    if (!g_shared) return false;
+    for (int tries = 0; tries < 8; ++tries) {
+        const uint64_t a = *reinterpret_cast<volatile uint64_t*>(&g_shared->requestSequence);
+        if (a & 1ULL) {
+            YieldProcessor();
+            continue;
+        }
+        MemoryBarrier();
+        out = g_shared->request;
+        MemoryBarrier();
+        const uint64_t b = *reinterpret_cast<volatile uint64_t*>(&g_shared->requestSequence);
+        if (a == b) return (out.flags & FEARVR_RF_VALID) != 0 && out.frameId != 0;
+    }
+    return false;
+}
+
+bool HostReady() { return g_shared && (g_shared->bridgeFlags & FEARVR_BF_HOST_READY) != 0; }
+
+void SetFlag(uint32_t flag, bool on) {
+    if (!g_shared) return;
+    if (on)
+        InterlockedOr(reinterpret_cast<volatile LONG*>(&g_shared->bridgeFlags), static_cast<LONG>(flag));
+    else
+        InterlockedAnd(reinterpret_cast<volatile LONG*>(&g_shared->bridgeFlags), ~static_cast<LONG>(flag));
+}
+
+// ---- start-up -------------------------------------------------------------------
+bool CreateIpc() {
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    g_session = (static_cast<uint64_t>(GetCurrentProcessId()) << 32) ^ static_cast<uint64_t>(t.QuadPart) ^ 0x4C48505652ULL;
+    if (g_session == 0) g_session = 1;
+    const std::wstring map = fearvr::MakeIpcObjectName(g_session, L"Mapping");
+    g_mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(FearVrSharedHeader), map.c_str());
+    if (!g_mapping) return false;
+    g_shared = static_cast<FearVrSharedHeader*>(MapViewOfFile(g_mapping, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(FearVrSharedHeader)));
+    if (!g_shared) return false;
+    fearvr::InitializeProtocolHeader(*g_shared);
+    g_shared->gameProcessId = GetCurrentProcessId();
+    g_frameReady = CreateEventW(nullptr, FALSE, FALSE, fearvr::MakeIpcObjectName(g_session, L"FrameReady").c_str());
+    g_slotConsumed = CreateEventW(nullptr, FALSE, FALSE, fearvr::MakeIpcObjectName(g_session, L"SlotConsumed").c_str());
+    g_requestEvent = CreateEventW(nullptr, FALSE, FALSE, fearvr::MakeIpcObjectName(g_session, L"RenderRequest").c_str());
+    return g_frameReady && g_slotConsumed && g_requestEvent;
+}
+
+bool CreateHelperDevice() {
+    auto create = reinterpret_cast<Direct3DCreate9Ex_t>(SystemD3D9Proc("Direct3DCreate9Ex"));
+    if (!create || FAILED(create(D3D_SDK_VERSION, &g_d3dEx))) return false;
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = DefWindowProcW;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"LhpVrBridgeHelper";
+    RegisterClassW(&wc);
+    g_helperWnd = CreateWindowExW(0, wc.lpszClassName, L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, wc.hInstance, nullptr);
+    D3DPRESENT_PARAMETERS pp{};
+    pp.Windowed = TRUE;
+    pp.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    pp.BackBufferWidth = pp.BackBufferHeight = 1;
+    pp.BackBufferFormat = D3DFMT_UNKNOWN;
+    pp.hDeviceWindow = g_helperWnd;
+    // FPU_PRESERVE: never change the game thread's floating-point mode.
+    const DWORD flags = D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_MULTITHREADED | D3DCREATE_FPU_PRESERVE;
+    if (FAILED(g_d3dEx->CreateDeviceEx(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, g_helperWnd, flags, &pp, nullptr, &g_devEx)))
+        return false;
+    LUID luid{};
+    g_d3dEx->GetAdapterLUID(D3DADAPTER_DEFAULT, &luid);
+    g_shared->gameAdapterLuid = fearvr::PackLuid(static_cast<uint32_t>(luid.HighPart), luid.LowPart);
+    g_devEx->CreateQuery(D3DQUERYTYPE_EVENT, &g_exQuery);
+    LOG_I("xr_bridge: helper D3D9Ex device ready, adapter luid=0x%lX:%lX", luid.HighPart, luid.LowPart);
+    return true;
+}
+
+bool LaunchHost() {
+    const std::wstring dir = entry::ModDir();
+    const std::wstring exe = dir + L"\\lhpvr-host.exe";
+    if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        LOG_W("xr_bridge: %ls not found - headset off, flat screen only", exe.c_str());
+        return false;
+    }
+    const std::wstring logs = dir + L"\\lhpvr-logs";
+    CreateDirectoryW(logs.c_str(), nullptr);
+    wchar_t cmd[1024];
+    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --log-dir \"%ls\"", exe.c_str(),
+             static_cast<unsigned long long>(g_session), logs.c_str());
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(nullptr, cmd, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, dir.c_str(), &si, &pi)) {
+        LOG_E("xr_bridge: could not start the headset host (error %lu)", GetLastError());
+        return false;
+    }
+    CloseHandle(pi.hThread);
+    g_hostProcess = pi.hProcess;
+    LOG_I("xr_bridge: headset host started (pid %lu, session %016llX)", pi.dwProcessId,
+          static_cast<unsigned long long>(g_session));
+    return true;
+}
+
+void Drain();  // copy worker, below
+
+// ---- shared textures --------------------------------------------------------------
+void ReleaseTextures() {
+    for (auto& eye : g_tex)
+        for (auto*& t : eye)
+            if (t) {
+                t->Release();
+                t = nullptr;
+            }
+    for (auto*& s : g_exSys)
+        if (s) s->Release(), s = nullptr;
+    for (auto*& a : g_exAlias)
+        if (a) a->Release(), a = nullptr;
+    for (auto*& s : g_gameSys)
+        if (s) s->Release(), s = nullptr;
+    if (g_shared)
+        for (auto& eye : g_shared->slot)
+            for (auto& s : eye) {
+                InterlockedExchange(AtomicState(s), FEARVR_SLOT_EMPTY);
+                s.sharedHandle = 0;
+            }
+    g_w = g_h = 0;
+    g_pairSlot = -1;
+}
+
+bool EnsureTextures(IDirect3DDevice9* game, UINT w, UINT h, D3DFORMAT backFmt) {
+    if (g_w == w && g_h == h && g_gameSys[0] && g_gameSys[1]) return true;
+    Drain();
+    ReleaseTextures();
+    for (int b = 0; b < 2; ++b) {
+        if (FAILED(game->CreateOffscreenPlainSurface(w, h, backFmt, D3DPOOL_SYSTEMMEM, &g_gameSys[b], nullptr)))
+            return false;
+        if (FAILED(g_devEx->CreateOffscreenPlainSurface(w, h, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &g_exSys[b], nullptr)))
+            return false;
+        D3DLOCKED_RECT lr{};
+        if (SUCCEEDED(g_gameSys[b]->LockRect(&lr, nullptr, D3DLOCK_READONLY))) {
+            void* bits = lr.pBits;
+            const bool tight = lr.Pitch == static_cast<INT>(w * 4);
+            g_gameSys[b]->UnlockRect();
+            HANDLE mem = bits;
+            if (!tight || FAILED(g_devEx->CreateTexture(w, h, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM, &g_exAlias[b], &mem)))
+                g_exAlias[b] = nullptr;
+        }
+    }
+    LOG_I("xr_bridge: copy path %s", g_exAlias[0] && g_exAlias[1] ? "zero-copy (shared system memory)" : "memcpy");
+    for (uint32_t e = 0; e < FEARVR_EYE_COUNT; ++e)
+        for (uint32_t i = 0; i < FEARVR_SLOTS_PER_EYE; ++i) {
+            HANDLE shared = nullptr;
+            if (FAILED(g_devEx->CreateTexture(w, h, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT,
+                                              &g_tex[e][i], &shared)))
+                return false;
+            FearVrSlot& s = g_shared->slot[e][i];
+            s.sharedHandle = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(shared));
+            s.width = w;
+            s.height = h;
+            s.format = FEARVR_FMT_B8G8R8A8;
+            s.frameId = 0;
+            s.generation = 0;
+            InterlockedExchange(AtomicState(s), FEARVR_SLOT_EMPTY);
+        }
+    g_w = w;
+    g_h = h;
+    LOG_I("xr_bridge: eye images %ux%u (game back buffer), 3 slots per eye", w, h);
+    return true;
+}
+
+// A slot index free in both eyes (EMPTY, or READY but never picked up). -1: none.
+int ClaimSlot() {
+    for (int pass = 0; pass < 2; ++pass)
+        for (int i = 0; i < static_cast<int>(FEARVR_SLOTS_PER_EYE); ++i) {
+            if (i == g_pairSlot) continue;
+            const LONG from = pass == 0 ? FEARVR_SLOT_EMPTY : FEARVR_SLOT_READY;
+            FearVrSlot& l = g_shared->slot[0][i];
+            FearVrSlot& r = g_shared->slot[1][i];
+            if (InterlockedCompareExchange(AtomicState(l), FEARVR_SLOT_WRITING, from) != from) continue;
+            if (InterlockedCompareExchange(AtomicState(r), FEARVR_SLOT_WRITING, from) != from) {
+                InterlockedExchange(AtomicState(l), from);
+                continue;
+            }
+            return i;
+        }
+    return -1;
+}
+
+void ReleaseSlot(int i) {
+    if (i < 0) return;
+    InterlockedExchange(AtomicState(g_shared->slot[0][i]), FEARVR_SLOT_EMPTY);
+    InterlockedExchange(AtomicState(g_shared->slot[1][i]), FEARVR_SLOT_EMPTY);
+}
+
+// Step 1 (cheap): queue a GPU->system-memory copy of the back buffer into buffer `b`.
+bool IssueReadback(IDirect3DDevice9* game, int b) {
+    IDirect3DSurface9* back = nullptr;
+    if (FAILED(game->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
+    D3DSURFACE_DESC d{};
+    back->GetDesc(&d);
+    const bool ok = d.MultiSampleType == D3DMULTISAMPLE_NONE && EnsureTextures(game, d.Width, d.Height, d.Format) &&
+                    SUCCEEDED(game->GetRenderTargetData(back, g_gameSys[b]));
+    back->Release();
+    // Drivers may hold the copy until we lock the surface; flushing starts it now,
+    // so it runs while the game draws the next frame.
+    if (ok && (g_gameQuery || SUCCEEDED(game->CreateQuery(D3DQUERYTYPE_EVENT, &g_gameQuery)))) {
+        g_gameQuery->Issue(D3DISSUE_END);
+        g_gameQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH);
+    }
+    return ok;
+}
+
+// Step 2: collect buffer `b` (waits only if the GPU copy isn't done yet) and
+// upload it into `slot` for one eye, or both eyes for the flat screen.
+bool FinishReadback(int b, int slot, bool bothEyes, int eye) {
+    if (slot < 0 || !g_gameSys[b] || !g_exSys[b]) return false;
+    LARGE_INTEGER t0, t1, t2, f;
+    QueryPerformanceCounter(&t0);
+    D3DLOCKED_RECT src{}, dst{};
+    if (FAILED(g_gameSys[b]->LockRect(&src, nullptr, D3DLOCK_READONLY))) return false;  // waits for the GPU copy
+    IDirect3DSurface9* from = g_exSys[b];
+    if (g_exAlias[b]) {
+        g_gameSys[b]->UnlockRect();
+        from = nullptr;
+        g_exAlias[b]->GetSurfaceLevel(0, &from);
+    } else if (FAILED(g_exSys[b]->LockRect(&dst, nullptr, 0))) {
+        g_gameSys[b]->UnlockRect();
+        return false;
+    }
+    if (!g_exAlias[b]) {
+        const size_t rowBytes = static_cast<size_t>(g_w) * 4;
+        const auto* s = static_cast<const unsigned char*>(src.pBits);
+        auto* o = static_cast<unsigned char*>(dst.pBits);
+        if (src.Pitch == dst.Pitch && static_cast<size_t>(src.Pitch) == rowBytes)
+            memcpy(o, s, rowBytes * g_h);
+        else
+            for (UINT y = 0; y < g_h; ++y)
+                memcpy(o + static_cast<size_t>(y) * dst.Pitch, s + static_cast<size_t>(y) * src.Pitch, rowBytes);
+        g_exSys[b]->UnlockRect();
+        g_gameSys[b]->UnlockRect();
+    }
+    QueryPerformanceCounter(&t1);
+    bool ok = from != nullptr;
+    for (int e = 0; e < FEARVR_EYE_COUNT && ok; ++e) {
+        if (!bothEyes && e != eye) continue;
+        IDirect3DSurface9* level = nullptr;
+        if (FAILED(g_tex[e][slot]->GetSurfaceLevel(0, &level))) return false;
+        ok = SUCCEEDED(g_devEx->UpdateSurface(from, nullptr, level, nullptr));
+        level->Release();
+    }
+    if (g_exAlias[b] && from) from->Release();
+    QueryPerformanceCounter(&t2);
+    QueryPerformanceFrequency(&f);
+    const double k = 1000.0 / static_cast<double>(f.QuadPart);
+    const double ms = k * static_cast<double>(t2.QuadPart - t0.QuadPart);
+    g_partMs[1] += k * static_cast<double>(t1.QuadPart - t0.QuadPart);  // wait for GPU + memcpy
+    g_partMs[2] += k * static_cast<double>(t2.QuadPart - t1.QuadPart);  // upload
+    g_copyMsSum += ms;
+    if (ms > g_copyMsMax) g_copyMsMax = ms;
+    ++g_copySamples;
+    return ok;
+}
+void MarkReady(int i, uint64_t frameId) {
+    ++g_generation;
+    for (int e = 0; e < FEARVR_EYE_COUNT; ++e) {
+        FearVrSlot& s = g_shared->slot[e][i];
+        s.frameId = frameId;
+        s.generation = g_generation;
+        memset(&s.camera, 0, sizeof(s.camera));
+    }
+    MemoryBarrier();
+    InterlockedExchange(AtomicState(g_shared->slot[0][i]), FEARVR_SLOT_READY);
+    InterlockedExchange(AtomicState(g_shared->slot[1][i]), FEARVR_SLOT_READY);
+    SetEvent(g_frameReady);
+}
+
+// ---- copy worker (fear-vr AD-006 pattern) ----------------------------------------------
+// The game thread only queues the GPU->memory copy (GetRenderTargetData) and
+// hands a job to this thread, which waits for it, uploads it to the helper
+// device and marks the pair READY - while the game draws the next eye. Needs
+// the game device created with D3DCREATE_MULTITHREADED (see d3d9_hooks).
+struct CopyJob {
+    int buf = 0, slot = -1, eye = 0;
+    bool both = false, publish = false;
+    uint64_t frameId = 0;
+};
+CRITICAL_SECTION g_qLock;
+CopyJob g_q[8];
+int g_qHead = 0, g_qCount = 0;
+HANDLE g_qEvent = nullptr, g_idleEvent = nullptr, g_bufFree[2] = {};
+bool g_slotFailed[FEARVR_SLOTS_PER_EYE] = {};
+bool g_workerBusy = false;
+bool g_useWorker = false;  // vr.copy_worker (needs the multithreaded game device)
+
+DWORD WINAPI CopyWorker(void*) {
+    for (;;) {
+        WaitForSingleObject(g_qEvent, INFINITE);
+        for (;;) {
+            EnterCriticalSection(&g_qLock);
+            if (g_qCount == 0) {
+                g_workerBusy = false;
+                SetEvent(g_idleEvent);
+                LeaveCriticalSection(&g_qLock);
+                break;
+            }
+            const CopyJob job = g_q[g_qHead];
+            g_qHead = (g_qHead + 1) % 8;
+            --g_qCount;
+            LeaveCriticalSection(&g_qLock);
+
+            const bool ok = FinishReadback(job.buf, job.slot, job.both, job.eye);
+            SetEvent(g_bufFree[job.buf]);
+            if (!ok) g_slotFailed[job.slot] = true;
+            if (!job.publish) continue;
+            if (g_slotFailed[job.slot]) {
+                g_slotFailed[job.slot] = false;
+                ReleaseSlot(job.slot);
+                ++g_dropped;
+                continue;
+            }
+            LARGE_INTEGER p0, p1;
+            QueryPerformanceCounter(&p0);
+            if (g_exQuery) {
+                g_exQuery->Issue(D3DISSUE_END);
+                while (g_exQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH) == S_FALSE) Sleep(0);
+            }
+            QueryPerformanceCounter(&p1);
+            g_partMs[3] += QpcMs(p0, p1) * 2.0;
+            MarkReady(job.slot, job.frameId);
+            if (job.both) ++g_monoFrames; else ++g_pairs;
+        }
+    }
+}
+
+bool StartWorker() {
+    InitializeCriticalSection(&g_qLock);
+    g_useWorker = live_config::Get()->GetBool("vr.copy_worker");
+    g_qEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    g_idleEvent = CreateEventW(nullptr, TRUE, TRUE, nullptr);
+    for (auto& e : g_bufFree) e = CreateEventW(nullptr, TRUE, TRUE, nullptr);
+    HANDLE th = CreateThread(nullptr, 0, CopyWorker, nullptr, 0, nullptr);
+    if (!th) return false;
+    SetThreadPriority(th, THREAD_PRIORITY_ABOVE_NORMAL);
+    CloseHandle(th);
+    return true;
+}
+
+// Wait until the worker has finished every queued job (before resizing/Reset).
+void Drain() {
+    if (g_idleEvent) WaitForSingleObject(g_idleEvent, 500);
+}
+
+// Game thread: queue the readback of the current back buffer into buffer `buf`
+// and give the worker the job. False: nothing was queued.
+bool Enqueue(IDirect3DDevice9* game, int buf, int slot, int eye, bool both, bool publish, uint64_t frameId) {
+    if (slot < 0) return false;
+    if (!g_useWorker) {
+        // default path: collect right here (the left eye one frame later is not
+        // faster on this driver - the copy only happens when the surface is locked)
+        if (!IssueReadback(game, buf) || !FinishReadback(buf, slot, both, eye)) {
+            if (!publish) g_slotFailed[slot] = true;
+            return false;
+        }
+        if (publish) {
+            if (g_slotFailed[slot]) {
+                g_slotFailed[slot] = false;
+                return false;
+            }
+            if (g_exQuery) {
+                g_exQuery->Issue(D3DISSUE_END);
+                while (g_exQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH) == S_FALSE) YieldProcessor();
+            }
+            MarkReady(slot, frameId);
+            if (both) ++g_monoFrames; else ++g_pairs;
+        }
+        return true;
+    }
+    WaitForSingleObject(g_bufFree[buf], 50);  // normally free long ago
+    if (!IssueReadback(game, buf)) return false;
+    EnterCriticalSection(&g_qLock);
+    if (g_qCount == 8) {
+        LeaveCriticalSection(&g_qLock);
+        return false;
+    }
+    ResetEvent(g_bufFree[buf]);
+    CopyJob& j = g_q[(g_qHead + g_qCount) % 8];
+    j.buf = buf, j.slot = slot, j.eye = eye, j.both = both, j.publish = publish, j.frameId = frameId;
+    ++g_qCount;
+    g_workerBusy = true;
+    ResetEvent(g_idleEvent);
+    LeaveCriticalSection(&g_qLock);
+    SetEvent(g_qEvent);
+    return true;
+}
+void SetNext(Kind kind, int eye, const FearVrRenderRequest& req) {
+    AcquireSRWLockExclusive(&g_lock);
+    g_job.kind = kind;
+    g_job.eye = eye;
+    g_job.req = req;
+    EyeTarget t;
+    if (kind != Kind::None) {
+        t.valid = true;
+        t.stereo = kind == Kind::Stereo;
+        t.eye = eye;
+        const FearVrEyeView& v = req.eye[eye];
+        t.pos[0] = v.pose.px, t.pos[1] = v.pose.py, t.pos[2] = v.pose.pz;
+        t.quat[0] = v.pose.qx, t.quat[1] = v.pose.qy, t.quat[2] = v.pose.qz, t.quat[3] = v.pose.qw;
+        t.fov[0] = v.fov.angleLeft, t.fov[1] = v.fov.angleRight, t.fov[2] = v.fov.angleUp, t.fov[3] = v.fov.angleDown;
+        t.headPos[0] = 0.5f * (req.eye[0].pose.px + req.eye[1].pose.px);
+        t.headPos[1] = 0.5f * (req.eye[0].pose.py + req.eye[1].pose.py);
+        t.headPos[2] = 0.5f * (req.eye[0].pose.pz + req.eye[1].pose.pz);
+        t.recenterGeneration = req.recenterGeneration;
+    }
+    g_next = t;
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+// The newest request; if it is the one just finished, wait (bounded) for the next.
+bool NextRequest(uint64_t finishedId, FearVrRenderRequest& out) {
+    if (!ReadRequest(out)) return false;
+    if (out.frameId != finishedId) return true;
+    LARGE_INTEGER w0, w1;
+    QueryPerformanceCounter(&w0);
+    if (WaitForSingleObject(g_requestEvent, kRequestWaitMs) != WAIT_OBJECT_0) ++g_waitTimeouts;
+    QueryPerformanceCounter(&w1);
+    g_waitMs += QpcMs(w0, w1);
+    return ReadRequest(out);
+}
+
+void LogStats() {
+    static DWORD last = GetTickCount();
+    const DWORD now = GetTickCount();
+    if (now - last < 10000) return;
+    last = now;
+    LOG_I("xr_bridge: host=%s stereo_pairs=%llu flat_frames=%llu dropped=%llu wait_timeouts=%llu copy_avg=%.2fms copy_max=%.2fms (unused %.2f collect %.2f upload %.2f publish %.2f)",
+          HostReady() ? "connected" : "waiting", static_cast<unsigned long long>(g_pairs),
+          static_cast<unsigned long long>(g_monoFrames), static_cast<unsigned long long>(g_dropped),
+          static_cast<unsigned long long>(g_waitTimeouts), g_copySamples ? g_copyMsSum / g_copySamples : 0.0, g_copyMsMax,
+          g_copySamples ? g_partMs[0] / g_copySamples : 0.0, g_copySamples ? g_partMs[1] / g_copySamples : 0.0,
+          g_copySamples ? g_partMs[2] / g_copySamples : 0.0, g_copySamples ? g_partMs[3] / g_copySamples : 0.0);
+    for (double& p : g_partMs) p = 0;
+    if (g_presents)
+        LOG_I("xr_bridge: per frame: game %.2fms, bridge %.2fms (of which waiting for the headset %.2fms), %llu frames",
+              g_gameMs / g_presents, g_bridgeMs / g_presents, g_waitMs / g_presents, static_cast<unsigned long long>(g_presents));
+    g_gameMs = g_waitMs = g_bridgeMs = 0;
+    g_presents = 0;
+    g_copyMsSum = g_copyMsMax = 0;
+    g_copySamples = 0;
+}
+
+}  // namespace
+
+void OnDeviceCreated(IDirect3DDevice9*) {
+    if (g_started) return;
+    g_started = true;
+    if (!live_config::Get()->GetBool("features.vr_enabled")) {
+        g_status = "off(features.vr_enabled=false)";
+        LOG_I("xr_bridge: headset off (features.vr_enabled = false)");
+        return;
+    }
+    if (!CreateIpc() || !CreateHelperDevice() || !StartWorker()) {
+        g_status = "failed(setup)";
+        LOG_E("xr_bridge: setup failed (error %lu) - flat screen only", GetLastError());
+        return;
+    }
+    SetFlag(FEARVR_BF_GAME_READY | FEARVR_BF_SHARED_SUPPORTED | FEARVR_BF_CPU_FALLBACK, true);
+    g_status = LaunchHost() ? "started" : "no-host";
+}
+
+struct PresentTimer {
+    LARGE_INTEGER enter;
+    PresentTimer() {
+        QueryPerformanceCounter(&enter);
+        if (g_leaveTick.QuadPart) g_gameMs += QpcMs(g_leaveTick, enter);
+        ++g_presents;
+    }
+    ~PresentTimer() {
+        QueryPerformanceCounter(&g_leaveTick);
+        g_bridgeMs += QpcMs(enter, g_leaveTick);
+    }
+};
+
+void OnPresent(IDirect3DDevice9* game) {
+    if (!g_shared || !g_devEx) return;
+    PresentTimer timer;
+    InterlockedIncrement64(reinterpret_cast<volatile LONG64*>(&g_shared->gameHeartbeat));
+    LogStats();
+    if (!HostReady()) {
+        if (g_job.kind != Kind::None) {
+            ReleaseSlot(g_pairSlot);
+            g_pairSlot = -1;
+            SetFlag(FEARVR_BF_STEREO_ACTIVE, false);
+            SetNext(Kind::None, 0, {});
+        }
+        g_status = "waiting-for-host";
+        return;
+    }
+    g_status = "connected";
+
+    // 1) hand over what this frame drew (the copy itself runs on the worker)
+    const FrameJob job = g_job;
+    uint64_t finished = 0;
+    bool haveNext = false;  // stereo: the next request was already fetched
+    FearVrRenderRequest nextReq{};
+    if (job.kind == Kind::Stereo) {
+        if (job.eye == 0) {
+            g_pairSlot = ClaimSlot();
+            if (!Enqueue(game, 0, g_pairSlot, 0, false, false, job.req.frameId)) {
+                ReleaseSlot(g_pairSlot);
+                g_pairSlot = -1;
+                ++g_dropped;
+            }
+        } else if (g_pairSlot >= 0) {
+            if (!Enqueue(game, 1, g_pairSlot, 1, false, true, job.req.frameId)) {
+                Drain();  // let the left eye's job finish, then give the slot back
+                g_slotFailed[g_pairSlot] = false;
+                ReleaseSlot(g_pairSlot);
+                ++g_dropped;
+            }
+            g_pairSlot = -1;
+            finished = job.req.frameId;
+            if (g_wantStereo.load()) haveNext = NextRequest(job.req.frameId, nextReq);
+        }
+    } else if (job.kind == Kind::Mono) {
+        const int slot = ClaimSlot();
+        if (!Enqueue(game, 0, slot, 0, true, true, job.req.frameId)) {
+            ReleaseSlot(slot);
+            ++g_dropped;
+        }
+        finished = job.req.frameId;
+    }    if (finished) g_lastDone = finished;
+
+    // 2) set up the next frame
+    FearVrRenderRequest req{};
+    const bool stereo = g_wantStereo.load();
+    SetFlag(FEARVR_BF_STEREO_ACTIVE, stereo);
+    if (stereo && job.kind == Kind::Stereo && job.eye == 0 && g_pairSlot >= 0) {
+        SetNext(Kind::Stereo, 1, job.req);  // right eye of the same headset frame
+        return;
+    }
+    if (stereo) {
+        // left eye of the next headset frame; hold the game (<= 20 ms) until it exists
+        if (haveNext) req = nextReq;
+        if ((haveNext || NextRequest(g_lastDone, req)) && req.frameId != g_lastDone)
+            SetNext(Kind::Stereo, 0, req);
+        else
+            SetNext(Kind::None, 0, {});
+        return;
+    }
+    // flat screen: copy at most one frame per headset frame, never hold the game
+    if (ReadRequest(req) && req.frameId != g_lastDone)
+        SetNext(Kind::Mono, 0, req);
+    else
+        SetNext(Kind::None, 0, {});
+}
+
+void OnPreReset() {
+    Drain();
+    ReleaseSlot(g_pairSlot);
+    g_pairSlot = -1;
+    for (auto*& s : g_gameSys)  // re-made at the new size on the next capture
+        if (s) s->Release(), s = nullptr;
+    g_w = g_h = 0;
+}
+
+void Shutdown() {
+    SetFlag(FEARVR_BF_GAME_READY | FEARVR_BF_STEREO_ACTIVE, false);
+}
+
+EyeTarget NextEye() {
+    AcquireSRWLockShared(&g_lock);
+    EyeTarget t = g_next;
+    ReleaseSRWLockShared(&g_lock);
+    return t;
+}
+
+void SetWantStereo(bool want) { g_wantStereo = want; }
+bool HostConnected() { return HostReady(); }
+const char* StatusText() { return g_status; }
+
+}  // namespace lhpvr::xr_bridge

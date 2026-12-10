@@ -1,0 +1,45 @@
+#pragma once
+// Stage 2: the 32-bit side of the headset bridge (fear-vr protocol v6, MIT).
+//
+// The 64-bit host (lhpvr-host.exe, fear-vr's OpenXR host) publishes a render
+// request per headset frame: where each eye is and how wide it sees. The game
+// draws the eyes on alternate frames (left, right, left, ...); after each
+// frame we copy the back buffer into a shared texture for that eye and, once
+// both eyes of one request are in, hand the pair to the host. Old-style D3D9
+// devices can't share GPU textures, so the copy goes through system memory
+// into a small D3D9Ex helper device (fear-vr's documented "classic D3D9" path,
+// flagged CPU_FALLBACK).
+//
+// Outside gameplay (menus, loading, intro) the same frame goes to both eyes
+// and the host shows it on a flat floating screen.
+#include <cstdint>
+
+struct IDirect3DDevice9;
+
+namespace lhpvr::xr_bridge {
+
+void OnDeviceCreated(IDirect3DDevice9* gameDevice);  // starts IPC + host (features.vr_enabled)
+void OnPresent(IDirect3DDevice9* gameDevice);        // before the real Present
+void OnPreReset();                                   // the back buffer is about to change
+void Shutdown();
+
+// What the NEXT frame should draw. valid=false: no headset, draw the flat view.
+struct EyeTarget {
+    bool valid = false;
+    bool stereo = false;      // false: flat screen (both eyes get the same image)
+    int eye = 0;              // 0 left, 1 right
+    float pos[3] = {};        // OpenXR pose of that eye (metres, right-handed)
+    float quat[4] = {0, 0, 0, 1};
+    float fov[4] = {};        // left, right, up, down (radians)
+    float headPos[3] = {};    // mid-point between the eyes
+    uint32_t recenterGeneration = 0;
+};
+EyeTarget NextEye();
+
+// The game wants stereo for the coming frames (gameplay view is active).
+void SetWantStereo(bool want);
+
+bool HostConnected();
+const char* StatusText();  // for the SMOKE line
+
+}  // namespace lhpvr::xr_bridge

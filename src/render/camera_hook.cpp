@@ -5,6 +5,7 @@
 #include <MinHook.h>
 
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -47,23 +48,81 @@ struct DumpEntry {
     void* stack[4];
     unsigned short frames;
     const float* cam;
+    float* out;
     float world[16];
     float proj0, proj5;
+    float after[16];   // out + 0xC0 (record projection, if out is a camera record)
+    bool afterOk;
 };
+
+// Copies 16 floats at p with SEH (p may not be readable).
+bool SafeRead16(const float* p, float* dst) {
+    __try {
+        memcpy(dst, p, 16 * sizeof(float));
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+// A D3D left-handed perspective matrix: m[11] = 1, m[15] = 0, positive scales.
+bool LooksLikeProjection(const float* m) {
+    return m[0] > 0.05f && m[0] < 50.0f && m[5] > 0.05f && m[5] < 50.0f && m[11] > 0.99f && m[11] < 1.01f &&
+           m[15] > -0.01f && m[15] < 0.01f && m[1] == 0.0f && m[4] == 0.0f;
+}
 std::atomic<bool> g_dumpArmed{false}, g_dumpActive{false};
 DumpEntry g_dump[64];
 std::atomic<unsigned> g_dumpCount{0};
 
-void RecordDump(const float* cameraWorld) {
+void RecordDump(float* outView, const float* cameraWorld) {
     const unsigned i = g_dumpCount.fetch_add(1);
     if (i >= 64) return;
     DumpEntry& e = g_dump[i];
     e.frames = CaptureStackBackTrace(1, 4, e.stack, nullptr);
     e.cam = cameraWorld;
+    e.out = outView;
+    e.afterOk = SafeRead16(outView + 48, e.after);
     memcpy(e.world, cameraWorld, sizeof(e.world));
     const float* proj = reinterpret_cast<const float*>(0x010D47B0);  // current projection global (build 660)
     e.proj0 = proj[0];
     e.proj5 = proj[5];
+}
+
+// Camera object layout (build 660, found 2026-12-09 by reading a live camera):
+// +0x00 world matrix (the pointer BuildView gets), +0x40 vertical FOV (rad),
+// +0x48 height/width ratio, +0x4C near, +0x50 far, +0x60.. frustum data,
+// +0x170 view (BuildView's out), +0x1B0/+0x1F0 viewProj, +0x230/+0x270 proj.
+constexpr int kFovIdx = 16, kInvAspectIdx = 18;
+
+// Headset lens (Stage 2): the game builds its projection *and* its visibility
+// test from these two numbers, so setting them per eye makes both follow the
+// headset's field of view. The game's own values are remembered and put back
+// when the headset view stops (menus, flat screen).
+float g_ourFov = 0.0f, g_ourHw = 0.0f, g_gameFov = 0.0f, g_gameHw = 0.0f;
+bool g_haveGameLens = false;
+
+void ApplyLens(const float* cameraWorld, bool want, float fov, float hw) {
+    float* cam = const_cast<float*>(cameraWorld);
+    __try {
+        const float cf = cam[kFovIdx], ch = cam[kInvAspectIdx];
+        if (!(cf > 0.05f && cf < 3.0f && ch > 0.05f && ch < 5.0f)) return;
+        const bool ours = g_ourFov != 0.0f && std::fabs(cf - g_ourFov) < 1e-6f && std::fabs(ch - g_ourHw) < 1e-6f;
+        if (!ours) {
+            g_gameFov = cf;
+            g_gameHw = ch;
+            g_haveGameLens = true;
+        }
+        if (want) {
+            cam[kFovIdx] = fov;
+            cam[kInvAspectIdx] = hw;
+            g_ourFov = fov;
+            g_ourHw = hw;
+        } else if (ours && g_haveGameLens) {
+            cam[kFovIdx] = g_gameFov;
+            cam[kInvAspectIdx] = g_gameHw;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
 }
 
 // Main scene camera: the first non-local camera of each frame.
@@ -74,11 +133,16 @@ bool g_haveMainThisFrame = false, g_haveMainLast = false;
 void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
     ++g_calls;
     NoteCamera(cameraWorld);
-    if (g_dumpActive) RecordDump(cameraWorld);
+    if (g_dumpActive) RecordDump(outView, cameraWorld);
     const bool local = IsLocalCamera(cameraWorld);
     if (!g_haveMainThisFrame && !local) {
         memcpy(g_mainThisFrame, cameraWorld, sizeof(g_mainThisFrame));
         g_haveMainThisFrame = true;
+    }
+    if (!local) {
+        float fov = 0.0f, hw = 0.0f;
+        const bool lens = tabletop::Lens(fov, hw);
+        ApplyLens(cameraWorld, lens, fov, hw);
     }
     if (!local && tabletop::Active()) {
         float replaced[16];
@@ -145,6 +209,13 @@ void FlushDump() {
         const float* w = e.world;
         LOG_I("camdump %2u cam=%p pos=(%.2f %.2f %.2f) fwd=(%.2f %.2f %.2f) up=(%.2f %.2f %.2f) proj=(%.3f %.3f) from %s",
               i, e.cam, w[12], w[13], w[14], w[8], w[9], w[10], w[4], w[5], w[6], e.proj0, e.proj5, chain);
+        const float* a = e.after;
+        if (e.afterOk)
+            LOG_I("camdump %2u   out=%p out+C0: %.3f %.3f %.3f %.3f | %.3f %.3f %.3f %.3f | %.3f %.3f %.4f %.3f | %.3f %.3f %.4f %.3f%s",
+                  i, e.out, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13],
+                  a[14], a[15], LooksLikeProjection(a) ? "  <- projection" : "");
+        else
+            LOG_I("camdump %2u   out=%p (out+C0 unreadable)", i, e.out);
     }
 }
 

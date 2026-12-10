@@ -18,6 +18,8 @@
 #include "core/status.h"
 #include "core/system_d3d9.h"
 #include "core/time_scale.h"
+#include "diagnostics/frame_grab.h"
+#include "vr/xr_bridge.h"
 #include "diagnostics/log.h"
 #include "diagnostics/mem_scan.h"
 #include "input/xinput_hook.h"
@@ -31,7 +33,17 @@ bool g_reconInstalled = false;
 
 // Dev aid (render.force_windowed): run in a window so logs/screenshots work.
 void ApplyWindowOverride(D3DPRESENT_PARAMETERS* pp) {
-    if (!pp || !lhpvr::live_config::Get()->GetBool("render.force_windowed") || pp->Windowed) return;
+    if (!pp) return;
+    // Headset: the game draws one eye per frame, paced by the headset (72 Hz ->
+    // 144 game frames/s). The monitor's vsync (60 Hz) would halve that, so it
+    // is switched off while VR is on.
+    if (lhpvr::live_config::Get()->GetBool("features.vr_enabled") &&
+        pp->PresentationInterval != D3DPRESENT_INTERVAL_IMMEDIATE) {
+        LOG_I("features.vr_enabled: monitor vsync off (presentation interval 0x%lX -> immediate)",
+              pp->PresentationInterval);
+        pp->PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+    }
+    if (!lhpvr::live_config::Get()->GetBool("render.force_windowed") || pp->Windowed) return;
     pp->Windowed = TRUE;
     pp->FullScreen_RefreshRateInHz = 0;
     LOG_I("render.force_windowed: switching device to windowed mode");
@@ -134,6 +146,8 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
         LOG_I("first frame presented");
     }
     const auto cfg = lhpvr::live_config::Get();
+    lhpvr::frame_grab::OnPresent(dev);  // before the marker: the shot shows the game's own image
+    lhpvr::xr_bridge::OnPresent(dev);   // headset copy, also before the marker
     if (cfg->GetBool("features.stage0_marker")) DrawMarker(dev);
     if (g_reconInstalled) lhpvr::recon::OnPresent();
     lhpvr::camera_hook::OnPresent();
@@ -142,13 +156,24 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     lhpvr::time_scale::OnPresent();
     lhpvr::mem_scan::OnPresent();
 
+    {   // frame rate, every 10 s (performance checks)
+        static DWORD fpsTick = GetTickCount();
+        static uint32_t fpsFrames = 0;
+        const DWORD now = GetTickCount();
+        if (now - fpsTick >= 10000) {
+            LOG_I("fps: %.1f game frames/s", (frame - fpsFrames) * 1000.0 / (now - fpsTick));
+            fpsTick = now;
+            fpsFrames = frame;
+        }
+    }
     if (!g_smokeLogged && GetTickCount() - g_firstFrameTick > 10000) {
         g_smokeLogged = true;
         LOG_I("SMOKE: proxy=ok mode=ACTIVE device_hooked=%u frames=%u markers=%u camera_hook=%s "
-              "buildview_calls/frame=%u cameras/frame=%u flags=loaded xr_runtime=n/a(stage2) "
+              "buildview_calls/frame=%u cameras/frame=%u flags=loaded xr_bridge=%s "
               "controllers=n/a(stage3) assertions=none",
               g_deviceHooked.load(), frame, g_markers.load(), lhpvr::camera_hook::Installed() ? "on" : "off",
-              lhpvr::camera_hook::CallsLastFrame(), lhpvr::camera_hook::CamerasLastFrame());
+              lhpvr::camera_hook::CallsLastFrame(), lhpvr::camera_hook::CamerasLastFrame(),
+              lhpvr::xr_bridge::StatusText());
     }
     return g_realPresent(dev, src, dst, wnd, dirty);
 }
@@ -157,6 +182,7 @@ HRESULT STDMETHODCALLTYPE HookReset(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS
     ++g_resets;
     ApplyWindowOverride(pp);
     LogPresentParams("Reset", pp);
+    lhpvr::xr_bridge::OnPreReset();
     const HRESULT hr = g_realReset(dev, pp);
     LOG_I("Reset -> 0x%08lX", hr);
     return hr;
@@ -165,6 +191,10 @@ HRESULT STDMETHODCALLTYPE HookReset(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS
 HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEVTYPE type, HWND focus,
                                            DWORD flags, D3DPRESENT_PARAMETERS* pp, IDirect3DDevice9** out) {
     ApplyWindowOverride(pp);
+    // Headset: the copy worker (xr_bridge) collects eye images from a second
+    // thread, which D3D9 only allows on a multithreaded device (fear-vr AD-006).
+    if (lhpvr::live_config::Get()->GetBool("features.vr_enabled") && lhpvr::live_config::Get()->GetBool("vr.copy_worker"))
+        flags |= D3DCREATE_MULTITHREADED;
     LogPresentParams("CreateDevice", pp);
     LOG_I("CreateDevice: adapter=%u type=%d flags=0x%08lX%s", adapter, type, flags,
           (flags & D3DCREATE_PUREDEVICE) ? " (PURE device)" : "");
@@ -179,6 +209,7 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
         lhpvr::camera_hook::Install();
         lhpvr::xinput_hook::Install();
         lhpvr::time_scale::Install();
+        lhpvr::xr_bridge::OnDeviceCreated(*out);
         if (lhpvr::live_config::Get()->GetBool("diagnostics.recon")) {
             lhpvr::recon::InstallDeviceHooks(*out);
             g_reconInstalled = true;
