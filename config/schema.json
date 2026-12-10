@@ -8,6 +8,8 @@
     "input.stick_table_relative": { "type": "bool",  "default": true,  "section": "Input", "label": "Stick forward = away from you on the table (tabletop view)" },
     "camera.debug_raise":         { "type": "float", "default": 0.0,  "min": -50.0, "max": 50.0, "section": "Diagnostics", "label": "Test: lift the game camera by N units (0 = off)" },
     "vr.copy_worker":             { "type": "bool",  "default": false, "section": "Rendering", "label": "Copy eye images on a worker thread (experimental; needs game restart)" },
+    "render.no_motion_blur":      { "type": "bool",  "default": true,  "section": "Rendering", "label": "No motion blur (stops sideways smears beside characters in the headset)" },
+    "vr.debug_same_eyes":         { "type": "bool",  "default": false, "section": "Diagnostics", "label": "Test: both eyes from the same spot (turns off 3D depth)" },
     "dev.input_inject":          { "type": "bool",  "default": false, "section": "Diagnostics", "label": "Developer: let test scripts press gamepad buttons (needs game restart)" },
     "dev.fast_forward":           { "type": "bool",  "default": false, "section": "Diagnostics", "label": "Developer: allow fast-forwarding the game clock (needs game restart; never with the headset on)" },
     "dev.time_scale":             { "type": "float", "default": 1.0,  "min": 0.25, "max": 16.0, "section": "Diagnostics", "label": "Developer: game clock speed (1 = normal; needs dev.fast_forward)" },

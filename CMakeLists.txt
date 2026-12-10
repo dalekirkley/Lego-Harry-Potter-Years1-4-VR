@@ -62,6 +62,7 @@ add_library(lhpvr_d3d9 SHARED
   src/diagnostics/frame_grab.cpp
   src/render/d3d9_hooks.cpp
   src/render/recon.cpp
+  src/render/motion_blur.cpp
   src/render/camera_hook.cpp
   src/render/tabletop.cpp
   src/input/xinput_hook.cpp

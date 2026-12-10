@@ -19,6 +19,7 @@
 #include "diagnostics/log.h"
 #include "diagnostics/watch.h"
 #include "render/ctab.h"
+#include "render/motion_blur.h"
 
 namespace lhpvr::recon {
 namespace {
@@ -28,20 +29,17 @@ constexpr int kDrawPrimitive = 81;
 constexpr int kDrawIndexedPrimitive = 82;
 constexpr int kCreateVertexShader = 91;
 constexpr int kSetVertexShader = 92;
-constexpr int kSetVertexShaderConstantF = 94;
 
 using DrawPrimitive_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRIMITIVETYPE, UINT, UINT);
 using DrawIndexedPrimitive_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DPRIMITIVETYPE, INT, UINT, UINT,
                                                            UINT, UINT);
 using CreateVertexShader_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, const DWORD*, IDirect3DVertexShader9**);
 using SetVertexShader_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, IDirect3DVertexShader9*);
-using SetVSConstF_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, UINT, const float*, UINT);
 
 DrawPrimitive_t g_realDraw = nullptr;
 DrawIndexedPrimitive_t g_realDrawIndexed = nullptr;
 CreateVertexShader_t g_realCreateVS = nullptr;
 SetVertexShader_t g_realSetVS = nullptr;
-SetVSConstF_t g_realSetVSConstF = nullptr;
 
 struct ShaderInfo {
     int id = 0;
@@ -153,12 +151,12 @@ HRESULT STDMETHODCALLTYPE HookSetVS(IDirect3DDevice9* d, IDirect3DVertexShader9*
     return g_realSetVS(d, vs);
 }
 
-HRESULT STDMETHODCALLTYPE HookSetVSConstF(IDirect3DDevice9* d, UINT start, const float* data, UINT count) {
+// Constant uploads come through motion_blur's hook (it owns SetVertexShaderConstantF).
+void TapVSConstF(UINT start, const float* data, UINT count) {
     if (data && start < 256) {
         const UINT n = std::min<UINT>(count, 256 - start);
         memcpy(&g_shadow[start][0], data, n * 16);
     }
-    return g_realSetVSConstF(d, start, data, count);
 }
 
 std::wstring ModFile(const wchar_t* name) { return entry::ModDir() + L"\\" + name; }
@@ -259,8 +257,8 @@ void InstallDeviceHooks(IDirect3DDevice9* dev) {
          "CreateVertexShader");
     Hook(dev, kSetVertexShader, reinterpret_cast<void*>(&HookSetVS), reinterpret_cast<void**>(&g_realSetVS),
          "SetVertexShader");
-    Hook(dev, kSetVertexShaderConstantF, reinterpret_cast<void*>(&HookSetVSConstF),
-         reinterpret_cast<void**>(&g_realSetVSConstF), "SetVertexShaderConstantF");
+    motion_blur::SetTap(&TapVSConstF);
+
     Hook(dev, kDrawPrimitive, reinterpret_cast<void*>(&HookDraw), reinterpret_cast<void**>(&g_realDraw),
          "DrawPrimitive");
     Hook(dev, kDrawIndexedPrimitive, reinterpret_cast<void*>(&HookDrawIndexed),

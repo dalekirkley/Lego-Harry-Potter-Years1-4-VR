@@ -70,3 +70,6 @@ Date: 2026-12-09  Stage: 2
 - **Tried and kept off:** a worker thread that collects pictures in parallel (flag `vr.copy_worker`, default off). It needs a multithreaded device, which made the game itself slower (~7 ms/frame), so there was no net gain.
 - **Fallback recorded (not silent):** eye images are 1920×1080 (the game window size), well below the headset's 2688×2880. The image is softer than native. Fix later in Stage 9 polish: render target upscale or a D3D9Ex device upgrade (true GPU sharing, removes the readback wait, likely reaches 72). Logged as BUG-001 (sev-3).
 - Attribution: THIRD_PARTY_NOTICES.md.
+### D-010 — Game motion blur switched off in the tabletop view
+Date: 2026-12-09  Stage: 2 (after PLAYTEST-2)
+The game blurs characters using last frame's camera (`prevView`). With alternate-eye stereo that is the other eye, which caused sideways smears (BUG-002). Options: (a) keep a per-eye camera history so blur stays correct, or (b) turn camera motion blur off. Chose (b): motion blur in VR smears whenever you move your head and is a known comfort problem, and (b) is a content-matched swap of one constant. The feature removal is deliberate, not a silent downgrade: flag `render.no_motion_blur` (default on) brings it back for anyone who wants it (with smears in stereo).

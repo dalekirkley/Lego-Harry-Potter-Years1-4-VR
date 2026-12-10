@@ -13,6 +13,7 @@
 #include "core/config.h"
 #include "core/entry.h"
 #include "diagnostics/log.h"
+#include "render/motion_blur.h"
 #include "render/tabletop.h"
 #include "render/view_math.h"
 
@@ -127,6 +128,30 @@ void ApplyLens(const float* cameraWorld, bool want, float fov, float hw) {
 
 // Main scene camera: the first non-local camera of each frame.
 SRWLOCK g_mainLock = SRWLOCK_INIT;
+const float* g_mainPtr = nullptr;
+
+// Probe (trigger file lhpvr_camhist): log the main camera object's matrices at
+// Present for 6 frames, to see which copies hold last frame's camera.
+int g_histFrames = 0;
+void ProbeHistory() {
+    if (g_histFrames == 0) {
+        const std::wstring trig = entry::ModDir() + L"\\lhpvr_camhist";
+        if (GetFileAttributesW(trig.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+        DeleteFileW(trig.c_str());
+        g_histFrames = 6;
+    }
+    --g_histFrames;
+    if (!g_mainPtr) return;
+    static const int offs[] = {0x170, 0x1B0, 0x1F0, 0x230, 0x270, 0x2B0, 0x2F0, 0x330, 0x370, 0x3B0};
+    char line[1400];
+    int n = snprintf(line, sizeof(line), "camhist %p:", g_mainPtr);
+    for (int o : offs) {
+        float m[16];
+        if (!SafeRead16(reinterpret_cast<const float*>(reinterpret_cast<const char*>(g_mainPtr) + o), m)) continue;
+        n += snprintf(line + n, sizeof(line) - n, " +%X[%.3f %.3f %.3f %.3f]", o, m[0], m[2], m[12], m[14]);
+    }
+    LOG_I("%s", line);
+}
 float g_mainThisFrame[16], g_mainLast[16];
 bool g_haveMainThisFrame = false, g_haveMainLast = false;
 
@@ -136,6 +161,7 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
     if (g_dumpActive) RecordDump(outView, cameraWorld);
     const bool local = IsLocalCamera(cameraWorld);
     if (!g_haveMainThisFrame && !local) {
+        g_mainPtr = cameraWorld;
         memcpy(g_mainThisFrame, cameraWorld, sizeof(g_mainThisFrame));
         g_haveMainThisFrame = true;
     }
@@ -151,6 +177,7 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
     } else {
         g_real(outView, cameraWorld);
     }
+    if (!local && cameraWorld == g_mainPtr) motion_blur::NoteMainView(outView);
     const auto cfg = live_config::Get();
     const float raise = static_cast<float>(cfg->GetFloat("camera.debug_raise"));
     if (raise != 0.0f && !local) RaiseView(outView, raise);
@@ -231,6 +258,7 @@ void PollDumpTrigger() {
 }
 
 void OnPresent() {
+    ProbeHistory();
     // dump state machine: armed -> active for one full frame -> flushed
     if (g_dumpActive) {
         g_dumpActive = false;

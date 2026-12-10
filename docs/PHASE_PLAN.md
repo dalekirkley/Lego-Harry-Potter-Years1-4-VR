@@ -4,16 +4,16 @@ Mode: agentic
 Gate: hard (Stages 0–4), revisit after Stage 4
 
 ## Status — LEGO Harry Potter 1–4 VR (Tabletop) — 2026-12-09
-Mode: agentic | Gate: hard | Stage 2 of 10 (Stage 0 passed 2026-12-08, Stage 1 passed 2026-12-09)
+Mode: agentic | Gate: hard | Stage 3 of 10 (Stage 0 passed 2026-12-08, Stage 1 and Stage 2 passed 2026-12-09)
 
-✅ Built and tested   Stage 0: mod loads, log, live settings, safe mode, version check, uninstall, marker (PLAYTEST-0) · Stage 1: tabletop view (flat preview) — table follows Harry, stick "forward" = away from you (PLAYTEST-1)
-🔧 Built, not yet tested   Stage 2: stereo 3D in the headset — head tracking, table placed in front of you, L3+R3 recenter, flat screen in menus (PLAYTEST-2)
+✅ Built and tested   Stage 0: mod loads, log, live settings, safe mode, version check, uninstall, marker (PLAYTEST-0) · Stage 1: tabletop view (flat preview) — table follows Harry, stick "forward" = away from you (PLAYTEST-1) · Stage 2: stereo 3D in the headset, table placed in front of you, L3+R3 recenter (PLAYTEST-2)
+🔧 Built, not yet tested   Fix for the sideways smear beside characters (BUG-002, motion blur off)
 🚧 In progress   Nothing
-⬜ Not started   Frame controls as gamepad (handedness swap) + hold-to-fast-forward cutscenes · table controls/comfort + fade walls/roofs hiding Harry · HUD/menus/cutscenes/audio · in-VR settings · packaging
+⬜ Not started   Hold-to-fast-forward cutscenes (Stage 3, first) · Frame controls as gamepad (handedness swap) + hold-to-fast-forward cutscenes · table controls/comfort + fade walls/roofs hiding Harry · HUD/menus/cutscenes/audio · in-VR settings · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
 ❓ Need from you   Nothing
-🐞 Open bugs   BUG-001 (sev-3): stereo runs 64–69 pairs/s, not a full 72; picture softer than the headset can show — fix planned in Stage 9
-▶ Next   You: run PLAYTEST-2 in the headset.
+🐞 Open bugs   BUG-002 (sev-2): sideways smear — fixed, check in headset · BUG-001 (sev-3): stereo runs 64–69 pairs/s, not a full 72; picture softer than the headset can show — fix planned in Stage 9
+▶ Next   Claude: Stage 3, starting with hold-to-fast-forward cutscenes.
 
 ---
 
@@ -70,12 +70,13 @@ Exit: looking around is 1:1, world feels like a stable model, no forced motion a
 Gate: PLAYTEST-1 passed 2026-12-09 (all 13 items). User requests filed as D-008 (cutscene fast-forward → Stage 3; wall/roof fade → Stage 4).
 
 ### Stage 2 — Stereo
-- [~] Per-eye rendering from runtime view/projection — alternate-eye frames (left, right, left…), each with the headset eye pose and lens (D-009). Built; headset check in PLAYTEST-2
-- [~] Frames to headset via fear-vr's 64-bit host (`lhpvr-host.exe`) + our bridge (`src/vr/xr_bridge.cpp`), flag `features.vr_enabled`; worker-thread copy `vr.copy_worker` (off). Verified without headset: host 72 fps, 64–69 pairs/s (BUG-001)
-- [~] Shadows, reflections, water, bloom/post: frame grabs look normal (lighting, chandelier, floor); headset check in PLAYTEST-2
-- [~] Scale check: a minifig looks like a believable toy size at default scale — PLAYTEST-2
+- [x] Per-eye rendering from runtime view/projection — alternate-eye frames (left, right, left…), each with the headset eye pose and lens (D-009). Built; headset check in PLAYTEST-2
+- [x] Frames to headset via fear-vr's 64-bit host (`lhpvr-host.exe`) + our bridge (`src/vr/xr_bridge.cpp`), flag `features.vr_enabled`; worker-thread copy `vr.copy_worker` (off). Verified without headset: host 72 fps, 64–69 pairs/s (BUG-001)
+- [x] Shadows, reflections, water, bloom/post: fine in PLAYTEST-2, except the game's motion blur smearing characters sideways → off in VR (BUG-002, D-010, `render.no_motion_blur`)
+- [x] Scale check: a minifig looks like a believable toy size at default scale (PLAYTEST-2)
 - [x] Table placed 0.45 m in front of and 0.40 m below your head when play starts; recenter = hold both sticks in (L3+R3) for half a second
 Exit: correct depth, no doubled post effects, comfortable at 72 Hz.
+Gate: PLAYTEST-2 passed 2026-12-09 (all 14 items). Tagged `stage-2-pass`.
 
 ### Stage 3 — Input + simulator
 - [ ] OpenXR action map; Frame controller defaults, Touch fallback, generic fallback (`config/bindings.json`)

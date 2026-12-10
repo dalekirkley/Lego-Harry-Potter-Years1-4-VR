@@ -122,7 +122,9 @@ void OnPresent() {
     g_active = active;
     g_lensValid = false;
     if (g_active && eye.valid && eye.stereo) {
-        const table::Vec3 p = table::XrToLh(eye.pos[0], eye.pos[1], eye.pos[2]);
+        // vr.debug_same_eyes: both eyes from the head centre (no 3D) - diagnostic only
+        const float* ep = live_config::Get()->GetBool("vr.debug_same_eyes") ? eye.headPos : eye.pos;
+        const table::Vec3 p = table::XrToLh(ep[0], ep[1], ep[2]);
         table::EyeCamera(g_view, g_anchor, g_tableYaw, scale, g_room, p, axes);
         g_lensValid = table::LensFromFov(eye.fov[0], eye.fov[1], eye.fov[2], eye.fov[3], g_lensFov, g_lensHw);
     } else if (g_active) {

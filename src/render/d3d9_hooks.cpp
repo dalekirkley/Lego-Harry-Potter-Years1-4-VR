@@ -24,6 +24,7 @@
 #include "diagnostics/mem_scan.h"
 #include "input/xinput_hook.h"
 #include "render/camera_hook.h"
+#include "render/motion_blur.h"
 #include "render/recon.h"
 #include "render/tabletop.h"
 
@@ -151,6 +152,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     if (cfg->GetBool("features.stage0_marker")) DrawMarker(dev);
     if (g_reconInstalled) lhpvr::recon::OnPresent();
     lhpvr::camera_hook::OnPresent();
+    lhpvr::motion_blur::OnPresent();
     lhpvr::tabletop::OnPresent();
     lhpvr::xinput_hook::OnPresent();
     lhpvr::time_scale::OnPresent();
@@ -207,6 +209,7 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
                    reinterpret_cast<void**>(&g_realReset), "IDirect3DDevice9::Reset");
         g_deviceHooked = ok ? 1 : 0;
         lhpvr::camera_hook::Install();
+        lhpvr::motion_blur::Install(*out);
         lhpvr::xinput_hook::Install();
         lhpvr::time_scale::Install();
         lhpvr::xr_bridge::OnDeviceCreated(*out);

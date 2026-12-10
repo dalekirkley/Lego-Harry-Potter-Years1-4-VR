@@ -41,3 +41,9 @@
 When you're done, tell me "**PLAYTEST-2 done**" plus anything odd. I'll read the logs and back up your save.
 
 **If something goes wrong:** take the headset off and tell me. VR can be switched off in seconds (the game then plays flat on the monitor as before).
+
+## Result — 2026-12-09
+PASS: all items worked (user). Host log: 72 fps to the headset, game 66–70 pairs/s; no warnings/errors. Save backed up to backups\saves\2026-12-09_200144.
+User notes:
+- Still needs a way past the opening cutscene → Stage 3, first item (`cutscene.fast_forward_hold`, D-008; the game has no skip control, D-006).
+- Graphical smearing beside each moving character → BUG-002, fixed the same day (`render.no_motion_blur`); recheck in PLAYTEST-3.
