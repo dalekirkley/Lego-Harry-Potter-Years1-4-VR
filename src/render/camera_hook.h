@@ -12,6 +12,9 @@ bool Install();       // verifies the code signature first; false = not hooked (
 bool Installed();
 unsigned CallsLastFrame();
 unsigned CamerasLastFrame();  // distinct camera objects seen last frame
+// Camera count per frame once it has been steady for half a second (0 = not yet).
+// Gameplay (HUD portraits shown) >= 15; title/menus/loading/cutscenes 5-10 (D-006).
+unsigned StableCameras();
 // The game's main scene camera (world matrix, before any override) as of the
 // last completed frame; false if the last frame had none.
 bool MainCameraWorld(float out[16]);

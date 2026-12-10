@@ -22,6 +22,7 @@
 #include "vr/xr_bridge.h"
 #include "diagnostics/log.h"
 #include "diagnostics/mem_scan.h"
+#include "input/cutscene_ff.h"
 #include "input/xinput_hook.h"
 #include "render/camera_hook.h"
 #include "render/motion_blur.h"
@@ -155,6 +156,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     lhpvr::motion_blur::OnPresent();
     lhpvr::tabletop::OnPresent();
     lhpvr::xinput_hook::OnPresent();
+    lhpvr::cutscene_ff::OnPresent();
     lhpvr::time_scale::OnPresent();
     lhpvr::mem_scan::OnPresent();
 

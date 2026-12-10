@@ -73,3 +73,11 @@ Date: 2026-12-09  Stage: 2
 ### D-010 — Game motion blur switched off in the tabletop view
 Date: 2026-12-09  Stage: 2 (after PLAYTEST-2)
 The game blurs characters using last frame's camera (`prevView`). With alternate-eye stereo that is the other eye, which caused sideways smears (BUG-002). Options: (a) keep a per-eye camera history so blur stays correct, or (b) turn camera motion blur off. Chose (b): motion blur in VR smears whenever you move your head and is a known comfort problem, and (b) is a content-matched swap of one constant. The feature removal is deliberate, not a silent downgrade: flag `render.no_motion_blur` (default on) brings it back for anyone who wants it (with smears in stereo).
+
+### D-011 — How cutscene fast-forward was built (D-008 item 1)
+Date: 2026-12-09  Stage: 3
+- Button: hold **A** (setting `cutscene.fast_forward_button`). A does nothing in cutscenes (D-006 tried it), and "hold A to skip" is a common convention.
+- Detection: fast-forward only while the steady camera count is below 15 per frame. Gameplay shows HUD portraits (20+ cameras); the title, menus, loading and cutscenes use 5–10. Holding A in a menu also speeds up the menu animations, which is harmless.
+- Clock: reuses the D-006 clock hooks, now installed when either `dev.fast_forward` or `cutscene.fast_forward_hold` is on. At ×1 the hooks just pass time through. The mod's own timing (table smoothing, recenter combo, trigger-file polling) moved to the real clock (`time_scale::RealQpc/RealTicks`). Head tracking runs in the separate host and is unaffected.
+- Measured (no headset): the opening cutscene took 156 s at normal speed and 41 s holding A. Fast-forward switched off by itself when gameplay began. Holding A for 5 s in gameplay changed nothing.
+- Risk to check in the headset: speech audio may skip or change pitch at ×4.

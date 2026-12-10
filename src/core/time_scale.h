@@ -7,8 +7,14 @@
 
 namespace lhpvr::time_scale {
 
+// Installed when dev.fast_forward or cutscene.fast_forward_hold is on (needs game restart).
 bool Install();
-void OnPresent();  // picks up dev.time_scale changes (hot reload)
+void OnPresent();  // applies dev.time_scale (developer) or the hold-to-fast-forward speed
+// Player fast-forward (cutscene_ff): 1 = normal; overrides dev.time_scale while > 1.
+void SetHoldScale(double s);
+// Real (unscaled) clocks for the mod's own timing - table smoothing, combos.
+int64_t RealQpc();
+uint32_t RealTicks();
 
 // Pure maths, unit-tested: a clock that runs `scale` times faster than `real`
 // from the anchor point onwards, and never jumps when the scale changes.

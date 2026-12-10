@@ -7,13 +7,13 @@ Gate: hard (Stages 0–4), revisit after Stage 4
 Mode: agentic | Gate: hard | Stage 3 of 10 (Stage 0 passed 2026-12-08, Stage 1 and Stage 2 passed 2026-12-09)
 
 ✅ Built and tested   Stage 0: mod loads, log, live settings, safe mode, version check, uninstall, marker (PLAYTEST-0) · Stage 1: tabletop view (flat preview) — table follows Harry, stick "forward" = away from you (PLAYTEST-1) · Stage 2: stereo 3D in the headset, table placed in front of you, L3+R3 recenter (PLAYTEST-2)
-🔧 Built, not yet tested   Fix for the sideways smear beside characters (BUG-002, motion blur off)
+🔧 Built, not yet tested   Fix for the sideways smear beside characters (BUG-002, motion blur off) · Hold A to fast-forward cutscenes
 🚧 In progress   Nothing
-⬜ Not started   Hold-to-fast-forward cutscenes (Stage 3, first) · Frame controls as gamepad (handedness swap) + hold-to-fast-forward cutscenes · table controls/comfort + fade walls/roofs hiding Harry · HUD/menus/cutscenes/audio · in-VR settings · packaging
+⬜ Not started   Frame controls as gamepad (handedness swap) + hold-to-fast-forward cutscenes · table controls/comfort + fade walls/roofs hiding Harry · HUD/menus/cutscenes/audio · in-VR settings · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
 ❓ Need from you   Nothing
 🐞 Open bugs   BUG-002 (sev-2): sideways smear — fixed, check in headset · BUG-001 (sev-3): stereo runs 64–69 pairs/s, not a full 72; picture softer than the headset can show — fix planned in Stage 9
-▶ Next   Claude: Stage 3, starting with hold-to-fast-forward cutscenes.
+▶ Next   Claude: rest of Stage 3 (Steam Frame controllers as gamepad, handedness, haptics, desktop simulator).
 
 ---
 
@@ -84,7 +84,7 @@ Gate: PLAYTEST-2 passed 2026-12-09 (all 14 items). Tagged `stage-2-pass`.
 - [ ] Handedness: dominant/off-hand abstraction, **left default**, swap works end to end
 - [ ] Haptics `pulse(hand, strength, duration)` (stud pickup, hit, spell)
 - [ ] Desktop simulator (`src/sim/`) drives head + hands from keyboard/mouse
-- [ ] Hold a button to fast-forward cutscenes (~4×), only while a cutscene is detected (`cutscene.fast_forward_hold`, D-008)
+- [~] Hold a button to fast-forward cutscenes: hold **A** (`cutscene.fast_forward_button`) → game clock ×4 (`cutscene.fast_forward_speed`) only while held and only outside gameplay (fewer than 15 cameras per frame = HUD hidden); flag `cutscene.fast_forward_hold`. Opening cutscene 156 s → 41 s; holding A in gameplay does nothing extra. Built; headset check in PLAYTEST-3
 Exit: whole game playable on the controllers, either hand.
 
 ### Stage 4 — Comfort + table controls (seated)

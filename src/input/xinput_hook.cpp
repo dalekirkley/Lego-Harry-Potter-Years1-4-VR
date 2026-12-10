@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "core/config.h"
+#include "core/time_scale.h"
 #include "core/entry.h"
 #include "diagnostics/log.h"
 #include "core/table_math.h"
@@ -24,6 +25,7 @@ namespace {
 using GetState_t = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 using GetCaps_t = DWORD(WINAPI*)(DWORD, DWORD, XINPUT_CAPABILITIES*);
 GetState_t g_realGetState = nullptr;
+std::atomic<uint16_t> g_buttons{0};  // pad 0 buttons as the game last saw them
 GetCaps_t g_realGetCaps = nullptr;
 bool g_installed = false;
 bool g_inject = false;  // dev.input_inject: test scripts + pad 0 always connected
@@ -75,7 +77,7 @@ void WatchRecenterCombo(const XINPUT_GAMEPAD& pad) {
         fired = false;
         return;
     }
-    const DWORD now = GetTickCount();
+    const DWORD now = time_scale::RealTicks();
     if (!heldSince) heldSince = now;
     if (!fired && now - heldSince >= 500) {
         fired = true;
@@ -88,6 +90,7 @@ DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
     DWORD r = g_realGetState(user, state);
     if (user != 0 || !state) return r;
     if (!g_inject) {
+        g_buttons = r == ERROR_SUCCESS ? state->Gamepad.wButtons : 0;
         if (r == ERROR_SUCCESS) {
             WatchRecenterCombo(state->Gamepad);
             RotateMoveStick(state->Gamepad);
@@ -111,6 +114,7 @@ DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
     if (inj & press::kStickLeft) state->Gamepad.sThumbLX = -32768;
     if (inj & press::kStickRight) state->Gamepad.sThumbLX = 32767;
     state->dwPacketNumber += g_packet;
+    g_buttons = state->Gamepad.wButtons;
     WatchRecenterCombo(state->Gamepad);
     RotateMoveStick(state->Gamepad);  // after injection, so test scripts see what a real pad would
     return r;
@@ -137,7 +141,7 @@ bool Install() {
     const auto cfg = live_config::Get();
     g_inject = cfg->GetBool("dev.input_inject");
     // also needed (without injection) for the tabletop stick fix
-    if (!g_inject && !cfg->GetBool("features.tabletop")) return false;
+    if (!g_inject && !cfg->GetBool("features.tabletop") && !cfg->GetBool("cutscene.fast_forward_hold")) return false;
     HMODULE xi = GetModuleHandleW(L"xinput1_3.dll");
     if (!xi) xi = LoadLibraryW(L"xinput1_3.dll");
     if (!xi) {
@@ -162,6 +166,7 @@ bool Install() {
 }
 
 bool Installed() { return g_installed; }
+uint16_t Buttons() { return g_buttons.load(); }
 
 bool Run(const std::string& script, std::string& error) {
     std::vector<press::Step> steps;

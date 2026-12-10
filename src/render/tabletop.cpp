@@ -9,6 +9,7 @@
 #include <string>
 
 #include "core/config.h"
+#include "core/time_scale.h"
 #include "core/entry.h"
 #include "core/table_math.h"
 #include "diagnostics/log.h"
@@ -48,7 +49,7 @@ std::atomic<bool> g_recenterAsked{false};
 bool RecenterRequested() {
     if (g_recenterAsked.exchange(false)) return true;
     static DWORD lastPoll = 0;
-    const DWORD now = GetTickCount();
+    const DWORD now = time_scale::RealTicks();
     if (now - lastPoll < 250) return false;
     lastPoll = now;
     const std::wstring path = entry::ModDir() + L"\\lhpvr_recenter";
@@ -81,7 +82,7 @@ void OnPresent() {
     const bool haveGame = camera_hook::MainCameraWorld(game);
 
     LARGE_INTEGER now, freq;
-    QueryPerformanceCounter(&now);
+    now.QuadPart = time_scale::RealQpc();  // real time: the table never speeds up with fast-forward
     QueryPerformanceFrequency(&freq);
     float dt = g_lastTick.QuadPart ? static_cast<float>(now.QuadPart - g_lastTick.QuadPart) / freq.QuadPart : 0.0f;
     g_lastTick = now;

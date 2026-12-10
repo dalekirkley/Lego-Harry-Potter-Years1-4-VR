@@ -21,6 +21,7 @@ bool g_installed = false;
 SRWLOCK g_lock = SRWLOCK_INIT;
 Clock g_qpc, g_gtc;
 std::atomic<double> g_wanted{1.0};
+std::atomic<double> g_hold{1.0};
 double g_applied = 1.0;
 
 void ApplyIfChanged() {
@@ -67,7 +68,8 @@ bool HookApi(const char* name, void* detour, void** original) {
 
 bool Install() {
     if (g_installed) return true;
-    if (!live_config::Get()->GetBool("dev.fast_forward")) return false;
+    const auto cfg = live_config::Get();
+    if (!cfg->GetBool("dev.fast_forward") && !cfg->GetBool("cutscene.fast_forward_hold")) return false;
     // Anchor both clocks at "now" with scale 1 before anything reads them.
     g_realQpc = reinterpret_cast<QPC_t>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "QueryPerformanceCounter"));
     g_realGtc = reinterpret_cast<GTC_t>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetTickCount"));
@@ -81,17 +83,31 @@ bool Install() {
         return false;
     }
     g_installed = true;
-    LOG_I("time_scale: fast-forward ready (set dev.time_scale)");
+    LOG_I("time_scale: game clock hooks ready (dev fast-forward %s, hold-to-fast-forward %s)",
+          cfg->GetBool("dev.fast_forward") ? "on" : "off", cfg->GetBool("cutscene.fast_forward_hold") ? "on" : "off");
     return true;
 }
 
 void OnPresent() {
     if (!g_installed) return;
-    const double s = live_config::Get()->GetFloat("dev.time_scale");
+    const auto cfg = live_config::Get();
+    double s = cfg->GetBool("dev.fast_forward") ? cfg->GetFloat("dev.time_scale") : 1.0;
+    if (g_hold.load() > 1.0) s = g_hold.load();
     if (s != g_wanted.load()) {
         g_wanted = s;
         LOG_I("time_scale: game clock x%.2f", s);
     }
 }
+
+void SetHoldScale(double s) { g_hold = s; }
+
+int64_t RealQpc() {
+    LARGE_INTEGER q;
+    if (g_realQpc) g_realQpc(&q);
+    else QueryPerformanceCounter(&q);
+    return q.QuadPart;
+}
+
+uint32_t RealTicks() { return g_realGtc ? g_realGtc() : GetTickCount(); }
 
 }  // namespace lhpvr::time_scale

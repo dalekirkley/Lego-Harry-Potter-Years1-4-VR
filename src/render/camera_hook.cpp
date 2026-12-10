@@ -129,6 +129,7 @@ void ApplyLens(const float* cameraWorld, bool want, float fov, float hw) {
 // Main scene camera: the first non-local camera of each frame.
 SRWLOCK g_mainLock = SRWLOCK_INIT;
 const float* g_mainPtr = nullptr;
+std::atomic<unsigned> g_stableCameras{0};  // camera count once steady for 30 frames (0 = not yet)
 
 // Probe (trigger file lhpvr_camhist): log the main camera object's matrices at
 // Present for 6 frames, to see which copies hold last frame's camera.
@@ -214,6 +215,7 @@ bool Install() {
 bool Installed() { return g_installed; }
 unsigned CallsLastFrame() { return g_callsLast; }
 unsigned CamerasLastFrame() { return g_camCountLast; }
+unsigned StableCameras() { return g_stableCameras.load(); }
 
 bool MainCameraWorld(float out[16]) {
     AcquireSRWLockShared(&g_mainLock);
@@ -284,6 +286,7 @@ void OnPresent() {
     static unsigned shown = ~0u, candidate = ~0u, stable = 0;
     const unsigned key = (g_callsLast.load() << 8) | (g_camCountLast.load() & 0xFF);
     if (key == candidate) {
+        if (stable >= 29) g_stableCameras = key & 0xFF;
         if (++stable == 30 && key != shown) {
             shown = key;
             LOG_D("camera_hook: pattern now %u BuildView calls/frame, %u cameras", key >> 8, key & 0xFF);
