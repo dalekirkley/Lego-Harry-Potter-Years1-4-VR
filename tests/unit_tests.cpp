@@ -10,6 +10,7 @@
 #include "core/config.h"
 #include "core/version_check.h"
 #include "render/ctab.h"
+#include "render/shader_pairs.h"
 #include "render/view_math.h"
 #include "input/press_script.h"
 #include "core/time_scale.h"
@@ -320,6 +321,20 @@ int main() {
         CHECK(p.sThumbLY == 32767 && p.sThumbRX == 32767 && p.bRightTrigger == 255 && p.bLeftTrigger == 0);
         f.buttons = FEARVR_IB_LEFT_DPAD_LEFT | FEARVR_IB_LEFT_DPAD_UP | FEARVR_IB_LEFT_DPAD_RIGHT;
         CHECK(Map(f, true).wButtons == (XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_B));
+    }
+
+    {   // shader pair precompile: learn vertex->pixel line swaps, predict the pixel source
+        using namespace lhpvr::shader_pairs;
+        Rules r;
+        const std::string vs1 = "uniform float4 reserve[251] : c0;\r\nbody A\nshared VS decl\nend";
+        const std::string ps1 = "uniform float4 reserve[72] : c0;\r\nbody A\nshared PS decl\nend";
+        CHECK(Learn(vs1, ps1, r) == 2);
+        CHECK(Learn(vs1, ps1, r) == 0);
+        CHECK(Learn("a\nb", "a", r) == -1);                    // line counts differ: nothing learned
+        const std::string vs2 = "uniform float4 reserve[251] : c0;\r\nbody B\nshared VS decl\nend";
+        std::string ps;
+        CHECK(Predict(vs2, r, ps) && ps == "uniform float4 reserve[72] : c0;\r\nbody B\nshared PS decl\nend");
+        CHECK(!Predict("nothing to swap\n", r, ps) && ps == "nothing to swap\n");
     }
 
     {   // Stage 4: saving settings into lhpvr.ini

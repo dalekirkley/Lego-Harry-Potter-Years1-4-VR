@@ -1,0 +1,17 @@
+#pragma once
+// Stutter probe (diagnostics.hitch_probe): see hitch_probe.cpp.
+struct IDirect3DDevice9;
+
+namespace lhpvr::hitch_probe {
+
+void Install(IDirect3DDevice9* dev, bool reconHooksShaders);  // after CreateDevice
+void OnPresent(double modMs);
+
+// Called by shader_pairs, which owns the D3DXCompileShader hook: `ms` is how
+// long the caller was actually held up.
+void NoteCompile(double ms, const char* profile);
+// dev.shader_dump: write one compile request to lhpvr-shaderdump\ (local analysis only)
+void DumpCompile(const char* src, unsigned len, const void* defs, const char* fn, const char* prof, unsigned long fl,
+                 double ms, long hr);  // right before the real Present; modMs = the mod's own work this Present
+
+}  // namespace lhpvr::hitch_probe

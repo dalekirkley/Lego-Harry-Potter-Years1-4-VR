@@ -9,7 +9,10 @@
 
 #include <MinHook.h>
 
+#include <algorithm>
 #include <mutex>
+#include <string>
+#include <vector>
 
 #include "core/config.h"
 #include "core/version_check.h"
@@ -48,8 +51,34 @@ std::string Narrow(const std::wstring& w) {
 
 bool Exists(const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
+// Keep the previous session's log (named by when it ended) in lhpvr-logs\,
+// next to the headset host's logs; the newest 20 are kept.
+void ArchivePreviousLog(const std::wstring& log) {
+    WIN32_FILE_ATTRIBUTE_DATA a{};
+    if (!GetFileAttributesExW(log.c_str(), GetFileExInfoStandard, &a)) return;
+    const std::wstring dir = g_dir + L"\\lhpvr-logs";
+    CreateDirectoryW(dir.c_str(), nullptr);
+    FILETIME local{};
+    SYSTEMTIME t{};
+    FileTimeToLocalFileTime(&a.ftLastWriteTime, &local);
+    FileTimeToSystemTime(&local, &t);
+    wchar_t name[64];
+    swprintf_s(name, L"\\game-%04u%02u%02u-%02u%02u%02u.log", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    MoveFileExW(log.c_str(), (dir + name).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED);
+    std::vector<std::wstring> old;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"\\game-*.log").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do old.push_back(fd.cFileName);
+    while (FindNextFileW(h, &fd));
+    FindClose(h);
+    std::sort(old.begin(), old.end());  // names sort by time
+    for (size_t i = 0; i + 20 < old.size(); ++i) DeleteFileW((dir + L"\\" + old[i]).c_str());
+}
+
 void Start() {
     g_dir = DirOf(ModulePath(g_self));
+    ArchivePreviousLog(g_dir + L"\\lhpvr.log");
     log::Open(g_dir + L"\\lhpvr.log");
     LOG_I("LEGO HP VR %s starting (Stage 0: proxy + diagnostics)", LHPVR_VERSION);
     LOG_I("mod dll: %s", Narrow(ModulePath(g_self)).c_str());

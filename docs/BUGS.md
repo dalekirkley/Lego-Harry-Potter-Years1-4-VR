@@ -14,6 +14,21 @@ Fix:
 Verified:
 ```
 
+### BUG-009 — Dollhouse cutaway removes too much
+Severity: sev-2  Stage: 4  Status: closed (feature removed)  Reported: 2026-12-12 (user, during PLAYTEST-4)
+Actual: "far too extreme and cuts off required visual info".
+Fix: the cutaway (render.occlusion_fade, render.cutaway_height) is removed from the mod entirely (D-016). Harry behind walls/roofs goes back to the D-008 ladder (per-wall fade or outline) only if playtests ask.
+
+### BUG-008 — Stutter / uneven frame pacing in the headset
+Severity: sev-2 (comfort)  Stage: 4  Status: open (shader part fixed, VR-pacing part tracked as BUG-001)  Reported: 2026-12-12 (user, during PLAYTEST-4)
+Evidence:
+- Shader compiles (new stutter probe, `diagnostics.hitch_probe`): the game compiles each new material's shaders from generated HLSL with d3dx9_41 on its render thread, 12 ms typical, up to 45 ms, in bursts of up to 18 (one 312 ms freeze). With an empty cache, reaching the Leaky Cauldron costs 680 compiles / 9.2 s. Results go to the game's CachedShaders folder, so each shader stalls only once per PC; the user's 12:00 headset session compiled nothing new.
+- Same session, host log: 300-frame windows with 3–27% of headset frames reused (game_fps 51–72): the stereo pipeline's lack of headroom (BUG-001), not shaders. The game-side log of that session was overwritten (now archived, see fix).
+Fix:
+- `render.shader_pair_precompile` (D-016): each pixel shader is predicted from its vertex shader and compiled on a second core at the same time; used only on an exact match. Empty-cache runs: game held up by compiling 9.1–9.2 s → 5.5 s; worst freeze 307–310 ms → 59–106 ms; 335/335 cache files byte-identical to the game's own.
+- Game logs are now kept: lhpvr-logs\game-<time>.log, newest 20.
+Next: PLAYTEST-4 log (probe + archive) to separate game hitches from BUG-001 reuse.
+
 ### BUG-007 — Smear beside the player right after landing a jump
 Severity: sev-2  Stage: 3  Status: closed (no smear reported in PLAYTEST-3c)  Reported: 2026-12-12 (PLAYTEST-3b)
 Hypothesis: BUG-002's fix swaps the game's previous-camera value only when it exactly matches last frame's view; landings move the camera in a way that doesn't match, so a frame of stereo motion blur slips through.
@@ -56,4 +71,5 @@ Expected: a new stereo pair for every 72 Hz headset frame, at headset resolution
 Evidence: lhpvr.log `xr_bridge: per frame` (game ~2.2 ms, bridge ~4.6 ms readback wait); host perf_frame `game_fps=63.8 reused=34`.
 Hypothesis: the GPU→system-memory readback of each eye is the bottleneck (classic D3D9 can't share GPU textures).
 Fix: planned — upgrade the game's device to D3D9Ex for direct GPU sharing (Stage 9), then render eyes larger than the window.
+Update 2026-12-12 (BUG-008): PLAYTEST-4 session host log shows 0 reused frames most of the time but bursts of 3–27% reused; this is the likely source of the judder the user felt. May need to move up from Stage 9.
 Verified: —

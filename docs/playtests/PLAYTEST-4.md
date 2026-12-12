@@ -1,15 +1,15 @@
-# PLAYTEST-4 — Table controls, see-through roofs, comfort
+# PLAYTEST-4 — Table controls, smoother new areas, comfort
 
 **Time:** about 30 minutes (including 10+ minutes of normal play). **Headset:** yes, seated.
 **What's being tested:**
 - Your requests: **eye height**, a **small table turn** and **game scale**, all adjustable in VR and remembered.
-- **Dollhouse cutaway:** roofs, ceilings, beams and the tops of walls above Harry are no longer drawn, so they can't hide him.
+- **Less stutter in new areas:** the first time the game meets a new shader it freezes briefly while compiling it. The mod now compiles half of that on a spare CPU core, so these freezes are about 40% shorter overall and the worst ones 3–5× shorter. (The see-through roofs are gone, as you asked.)
 - **Comfort vignette:** the edges of your view darken only when the table slides faster than Harry runs.
 - Leftovers from PLAYTEST-3c: hand swap, recenter, the View button.
 
 **Already checked by Claude without you:**
 - Height, turn, scale, the ±45° turn limit, reset, and saving to the settings file all work (test file + pictures).
-- Cutaway: the Leaky Cauldron's roof beams are gone and the room is open from above; no measurable slowdown.
+- Shader stutter: empty-cache test runs, game held up 9.2 s → 5.5 s, worst freeze ~310 ms → 60–106 ms; the shaders built are byte-identical to the game's own.
 - Vignette: corners darken while the table slides fast, clear when still.
 - 98 unit checks pass; the 7 Stage 0 safety scenarios pass.
 
@@ -28,14 +28,14 @@ Your other buttons are as in PLAYTEST-3c (A/B/X/Y as labelled, right stick walks
 
 | # | Do this | You should see | Result |
 |---|---|---|---|
-| 1 | Headset on, seated. Launch the game, load **Slot 1**, get to the Leaky Cauldron. | The room has **no roof or beams** over Harry; walls are cut off a little above his head. | |
+| 1 | Headset on, seated. Launch the game, load **Slot 1**, get to the Leaky Cauldron. | The room looks normal again (roofs and walls back). Your table height/turn/size from last time are kept. | |
 | 2 | Hold the left grip, push the right stick up and down. Find a height you like. | The table moves up/down smoothly. | |
 | 3 | Still holding, push the right stick left/right. | The model turns in place, stops at 45° with a tick. Walking "forward" still goes away from you. | |
 | 4 | Still holding, push the left stick up/down. Find a size you like. | The game grows/shrinks around the middle of the table. | |
 | 5 | Let go, walk around. | The game ignores the sticks only while you hold the grip. | |
 | 6 | Quit the game and start it again. | Your height, turn and size are **remembered**. | |
 | 7 | Hold the left grip and click the right stick; then set your favourite values again. | Back to defaults with a buzz; your values set again. | |
-| 8 | Play normally for 10+ minutes, through a door into another area if you can. | Harry is never hidden by a roof or wall for more than a moment. Tell me where he was. | |
+| 8 | Play normally for 10+ minutes, ideally into an area you **haven't visited before**. | Note roughly **when** you feel judder or a freeze (e.g. "entering Diagon Alley", "fighting"). Also: is Harry ever hidden behind walls for long? | |
 | 9 | Notice any **dark edges** while playing. | Only when the table slides fast (catching up). Annoying or helpful? | |
 | 10 | Click both sticks in and hold ½ s. | The table re-places in front of you, keeping your height/turn/size. | |
 | 11 | Hold both grips and both triggers for 2 s; play a minute; swap back. | Buzz; walking stick changes sides. Which side do you prefer? | |
@@ -43,4 +43,4 @@ Your other buttons are as in PLAYTEST-3c (A/B/X/Y as labelled, right stick walks
 | 13 | Comfort check. | Fine / slightly off / uncomfortable. | |
 | 14 | Quit through the game's menu, headset off. | The game closes cleanly. | |
 
-When you're done, tell me "**PLAYTEST-4 done**" plus anything odd. This is the last hard-gate stage; after it we decide whether later stages keep the hard gate.
+When you're done, tell me "**PLAYTEST-4 done**" plus anything odd. The mod now keeps this session's log, so I can match your judder notes to what the game was doing at that moment. This is the last hard-gate stage; after it we decide whether later stages keep the hard gate.

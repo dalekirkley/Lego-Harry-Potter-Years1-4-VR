@@ -7,12 +7,12 @@ Gate: hard (Stages 0–4), revisit after Stage 4
 Mode: agentic | Gate: hard | Stage 4 of 10 (Stage 0 passed 2026-12-08, Stages 1–2 passed 2026-12-09, Stage 3 passed 2026-12-12)
 
 ✅ Built and tested   Stage 0: mod loads, safety · Stage 1: tabletop view · Stage 2: stereo 3D, table in front of you · Stage 3: Steam Frame controllers as a gamepad (all buttons), hold A to fast-forward cutscenes, depth of field and motion blur off (PLAYTEST-3/3b/3c)
-🔧 Built, not yet tested   Table height/turn/scale in VR (hold left grip) · dollhouse cutaway (roofs and wall tops above Harry hidden) · comfort vignette on fast slides · hand swap, recenter, View (PLAYTEST-4)
+🔧 Built, not yet tested   Table height/turn/scale in VR (hold left grip) · less shader stutter in new areas · comfort vignette on fast slides · hand swap, recenter, View (PLAYTEST-4)
 🚧 In progress   Nothing
 ⬜ Not started   Table grabbing (5T) · wand pointer (6T) · HUD/menus/cutscenes/audio · in-VR settings · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
 ❓ Need from you   Nothing
-🐞 Open bugs   BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8 · BUG-001 (sev-3): 64–69 pairs/s — Stage 9
+🐞 Open bugs   BUG-008 (sev-2): stutter — shader part improved, headset-pacing part = BUG-001 · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8 · BUG-001 (sev-3): 64–69 pairs/s — Stage 9
 ▶ Next   You: run PLAYTEST-4 in the headset.
 
 ---
@@ -102,7 +102,8 @@ PLAYTEST-3 (2026-12-12): smear fix verified; not passed — controllers were map
 - [~] Follow: smooth follow with `table.follow_speed` (0 = table stays put). "Snap to room" mode not built (D-015)
 - [~] Vignette while the table slides faster than Harry runs (`comfort.vignette`, `comfort.vignette_strength`). Level transitions: the game's own fade (D-015)
 - [x] Play boundary: SteamVR draws its own; table within arm's reach (D-015)
-- [~] See Harry through roofs/walls: dollhouse cutaway above his head (`render.occlusion_fade`, `render.cutaway_height`, D-008 rung b). Rungs c/d only if PLAYTEST-4 asks
+- [x] ~~Dollhouse cutaway~~ — removed at the user's request (too extreme, hid needed information; D-016). Per-wall fade/outline (D-008 c/d) only if a playtest asks
+- [~] Less shader-compile stutter: pixel shaders compile on a second core alongside their vertex shaders (`render.shader_pair_precompile`, D-016); stutter probe in the log (`diagnostics.hitch_probe`); game logs archived in lhpvr-logs
 Exit: hours-long seated play without discomfort; Harry is never hidden behind a wall or roof for more than a moment.
 
 ### Stage 5T — Table interaction

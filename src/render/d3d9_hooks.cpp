@@ -26,6 +26,8 @@
 #include "input/xinput_hook.h"
 #include "render/camera_hook.h"
 #include "render/vignette.h"
+#include "diagnostics/hitch_probe.h"
+#include "render/shader_pairs.h"
 #include "render/motion_blur.h"
 #include "render/recon.h"
 #include "render/tabletop.h"
@@ -143,6 +145,8 @@ void DrawMarker(IDirect3DDevice9* dev) {
 
 HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd,
                                       const RGNDATA* dirty) {
+    LARGE_INTEGER presentStart;
+    QueryPerformanceCounter(&presentStart);
     const uint32_t frame = ++g_frames;
     if (frame == 1) {
         g_firstFrameTick = GetTickCount();
@@ -156,6 +160,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     if (g_reconInstalled) lhpvr::recon::OnPresent();
     lhpvr::camera_hook::OnPresent();
     lhpvr::motion_blur::OnPresent();
+    lhpvr::shader_pairs::OnPresent();
     lhpvr::tabletop::OnPresent();
     lhpvr::xinput_hook::OnPresent();
     lhpvr::cutscene_ff::OnPresent();
@@ -180,6 +185,12 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
               g_deviceHooked.load(), frame, g_markers.load(), lhpvr::camera_hook::Installed() ? "on" : "off",
               lhpvr::camera_hook::CallsLastFrame(), lhpvr::camera_hook::CamerasLastFrame(),
               lhpvr::xr_bridge::StatusText());
+    }
+    {
+        LARGE_INTEGER now, f;
+        QueryPerformanceCounter(&now);
+        QueryPerformanceFrequency(&f);
+        lhpvr::hitch_probe::OnPresent((now.QuadPart - presentStart.QuadPart) * 1000.0 / f.QuadPart);
     }
     return g_realPresent(dev, src, dst, wnd, dirty);
 }
@@ -221,6 +232,8 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
             lhpvr::recon::InstallDeviceHooks(*out);
             g_reconInstalled = true;
         }
+        lhpvr::hitch_probe::Install(*out, g_reconInstalled);
+        lhpvr::shader_pairs::Install();
     }
     return hr;
 }

@@ -46,6 +46,7 @@ add_library(lhpvr_core STATIC
   src/core/version_check.cpp
   src/core/pcconfig.cpp
   src/render/ctab.cpp
+  src/render/shader_rules.cpp
   src/input/press_script.cpp)
 add_dependencies(lhpvr_core schema_gen)
 target_include_directories(lhpvr_core PUBLIC src ${CMAKE_BINARY_DIR}/gen)
@@ -67,6 +68,8 @@ add_library(lhpvr_d3d9 SHARED
   src/render/recon.cpp
   src/render/motion_blur.cpp
   src/render/vignette.cpp
+  src/diagnostics/hitch_probe.cpp
+  src/render/shader_pairs.cpp
   src/input/cutscene_ff.cpp
   src/render/camera_hook.cpp
   src/render/tabletop.cpp
@@ -94,3 +97,6 @@ target_include_directories(d3d9_harness PRIVATE src)
 target_link_libraries(d3d9_harness PRIVATE d3d9)
 target_link_options(d3d9_harness PRIVATE /SUBSYSTEM:CONSOLE /ENTRY:wmainCRTStartup)
 add_dependencies(d3d9_harness lhpvr_d3d9)
+
+# Developer tool: time the game's recorded shader compiles under other options (dev.shader_dump)
+add_executable(shader_bench tools/shader_bench/shader_bench.cpp)
