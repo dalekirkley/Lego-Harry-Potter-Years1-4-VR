@@ -18,6 +18,8 @@
     "render.no_depth_of_field":   { "type": "bool",  "default": true,  "section": "Rendering", "label": "No depth of field (stops the game blurring parts of the table; applies at next game start)" },
     "input.game_vibration":       { "type": "bool",  "default": true,  "section": "Input", "label": "Turn on the game's own Vibration option so it can rumble the controllers (applies at next game start)" },
     "input.menu_either_hand":     { "type": "bool",  "default": true,  "section": "Input", "label": "In menus and cutscenes, the lower button on either controller is A and the upper is B" },
+    "render.occlusion_fade":      { "type": "bool",  "default": true,  "section": "Rendering", "label": "Dollhouse cutaway: hide roofs, ceilings and wall tops above Harry so they never block your view" },
+    "render.cutaway_height":      { "type": "float", "default": 1.0,   "min": 0.3, "max": 20.0, "section": "Rendering", "label": "Cutaway height above Harry's feet (game units; Harry is 0.42 tall)" },
     "vr.debug_same_eyes":         { "type": "bool",  "default": false, "section": "Diagnostics", "label": "Test: both eyes from the same spot (turns off 3D depth)" },
     "dev.input_inject":          { "type": "bool",  "default": false, "section": "Diagnostics", "label": "Developer: let test scripts press gamepad buttons (needs game restart)" },
     "dev.fast_forward":           { "type": "bool",  "default": false, "section": "Diagnostics", "label": "Developer: allow fast-forwarding the game clock (needs game restart; never with the headset on)" },

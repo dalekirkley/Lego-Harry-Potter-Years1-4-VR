@@ -25,6 +25,7 @@
 #include "input/cutscene_ff.h"
 #include "input/xinput_hook.h"
 #include "render/camera_hook.h"
+#include "render/cutaway.h"
 #include "render/motion_blur.h"
 #include "render/recon.h"
 #include "render/tabletop.h"
@@ -148,6 +149,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
         LOG_I("first frame presented");
     }
     const auto cfg = lhpvr::live_config::Get();
+    lhpvr::cutaway::OnPresent();        // first: our clip plane must not touch the copies or the marker
     lhpvr::frame_grab::OnPresent(dev);  // before the marker: the shot shows the game's own image
     lhpvr::xr_bridge::OnPresent(dev);   // headset copy, also before the marker
     if (cfg->GetBool("features.stage0_marker")) DrawMarker(dev);
@@ -212,6 +214,7 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
         g_deviceHooked = ok ? 1 : 0;
         lhpvr::camera_hook::Install();
         lhpvr::motion_blur::Install(*out);
+        lhpvr::cutaway::Install(*out);
         lhpvr::xinput_hook::Install();
         lhpvr::time_scale::Install();
         lhpvr::xr_bridge::OnDeviceCreated(*out);

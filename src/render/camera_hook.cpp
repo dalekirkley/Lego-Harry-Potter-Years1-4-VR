@@ -13,6 +13,7 @@
 #include "core/config.h"
 #include "core/entry.h"
 #include "diagnostics/log.h"
+#include "render/cutaway.h"
 #include "render/motion_blur.h"
 #include "render/tabletop.h"
 #include "render/view_math.h"
@@ -178,7 +179,10 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
     } else {
         g_real(outView, cameraWorld);
     }
-    if (!local && cameraWorld == g_mainPtr) motion_blur::NoteMainView(outView);
+    if (!local && cameraWorld == g_mainPtr) {
+        motion_blur::NoteMainView(outView);
+        cutaway::NoteMainView(outView);
+    }
     const auto cfg = live_config::Get();
     const float raise = static_cast<float>(cfg->GetFloat("camera.debug_raise"));
     if (raise != 0.0f && !local) RaiseView(outView, raise);

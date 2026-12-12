@@ -322,6 +322,32 @@ int main() {
         CHECK(Map(f, true).wButtons == (XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_B));
     }
 
+    {   // Stage 4: cutaway clip plane (world plane -> clip space under a view*projection)
+        using namespace lhpvr;
+        // view: camera at (0,5,-5) looking down 45 deg; projection: simple perspective
+        const float c = 0.70710678f;
+        const float world[16] = {1, 0, 0, 0, 0, c, c, 0, 0, -c, c, 0, 0, 5, -5, 1};
+        float view[16], proj[16] = {1.5f, 0, 0, 0, 0, 2.0f, 0, 0, 0, 0, 1.01f, 1, 0, 0, -0.1f, 0}, vp[16];
+        InvertRigid(view, world);
+        MatMul(vp, view, proj);
+        float inv[16], id[16];
+        CHECK(Invert4(inv, vp));
+        MatMul(id, vp, inv);
+        bool identity = true;
+        for (int k = 0; k < 16; ++k) identity &= std::fabs(id[k] - ((k % 5 == 0) ? 1.0f : 0.0f)) < 1e-4f;
+        CHECK(identity);
+        const float pw[4] = {0, -1, 0, 2.0f};  // keep y <= 2
+        float pc[4];
+        CHECK(ClipPlaneFromWorld(vp, pw, pc));
+        const auto side = [&](float x, float y, float z) {  // clip-space plane test of a world point
+            const float p[4] = {x, y, z, 1};
+            float cl[4] = {0, 0, 0, 0};
+            for (int j = 0; j < 4; ++j) for (int i = 0; i < 4; ++i) cl[j] += p[i] * vp[i * 4 + j];
+            return cl[0] * pc[0] + cl[1] * pc[1] + cl[2] * pc[2] + cl[3] * pc[3];
+        };
+        CHECK(side(0.3f, 1.0f, 1.0f) > 0 && side(-0.4f, 3.0f, 0.5f) < 0 && std::fabs(side(0.1f, 2.0f, 2.0f)) < 1e-3f);
+    }
+
     {   // Stage 4: saving settings into lhpvr.ini
         using lhpvr::Config;
         const std::string ini = "# c\r\ntable.world_scale = 0.1\r\n  table.turn_deg=5\r\ntable.turn_deg_x = 1\r\n";
