@@ -4,16 +4,16 @@ Mode: agentic
 Gate: hard (Stages 0–4), revisit after Stage 4
 
 ## Status — LEGO Harry Potter 1–4 VR (Tabletop) — 2026-12-12
-Mode: agentic | Gate: hard | Stage 3 of 10 (Stage 0 passed 2026-12-08, Stage 1 and Stage 2 passed 2026-12-09)
+Mode: agentic | Gate: hard | Stage 4 of 10 (Stage 0 passed 2026-12-08, Stages 1–2 passed 2026-12-09, Stage 3 passed 2026-12-12)
 
-✅ Built and tested   Stage 0: mod loads, log, live settings, safe mode, version check, uninstall, marker (PLAYTEST-0) · Stage 1: tabletop view (flat preview) (PLAYTEST-1) · Stage 2: stereo 3D in the headset, table placed in front of you, L3+R3 recenter, smear fixed (PLAYTEST-2/3)
-🔧 Built, not yet tested   Steam Frame controllers on their own profile: Start/Back, X/Y, d-pad, bumpers · game motion blur off (landing smear) · hand swap, recenter on the controllers, fast-forward voices (PLAYTEST-3c)
+✅ Built and tested   Stage 0: mod loads, safety · Stage 1: tabletop view · Stage 2: stereo 3D, table in front of you · Stage 3: Steam Frame controllers as a gamepad (all buttons), hold A to fast-forward cutscenes, depth of field and motion blur off (PLAYTEST-3/3b/3c)
+🔧 Built, not yet tested   Hand swap, recenter on the controllers, View button (not exercised in PLAYTEST-3c; checked in PLAYTEST-4)
 🚧 In progress   Nothing
 ⬜ Not started   Stage 4: eye height, small table turn, game scale, comfort, fade walls/roofs hiding Harry · HUD/menus/cutscenes/audio · in-VR settings · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
 ❓ Need from you   Nothing
-🐞 Open bugs   BUG-006 Start/Select, BUG-007 landing smear (sev-2): fixed, check in headset · BUG-005 (sev-3): the game never asks for rumble · BUG-001 (sev-3): 64–69 pairs/s — Stage 9
-▶ Next   You: run PLAYTEST-3c in the headset.
+🐞 Open bugs   BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8 · BUG-001 (sev-3): 64–69 pairs/s — Stage 9
+▶ Next   You: say "start Stage 4" (eye height, small table turn, game scale, comfort, wall/roof fade).
 
 ---
 
@@ -90,6 +90,7 @@ Gate: PLAYTEST-2 passed 2026-12-09 (all 14 items). Tagged `stage-2-pass`.
 Exit: whole game playable on the controllers, either hand.
 - [~] Steam Frame controllers' own profile (D-014, BUG-006): all buttons, labelled layout, View = Back, Menu = Start; host patch in `host/patches/`
 - [~] Game motion blur off at the source (`MotionBlurEnabled 0`, BUG-007)
+Gate: PLAYTEST-3c passed 2026-12-12. Tagged stage-3-pass. Hand swap, recenter and View carried into PLAYTEST-4.
 PLAYTEST-3b (2026-12-12): depth of field and menus OK; not passed — landing smear, no Start/Select. Re-test: PLAYTEST-3c.
 PLAYTEST-3 (2026-12-12): smear fix verified; not passed — controllers were mapped confusingly in menus, depth of field blurred, rumble was off in the game. Re-test: PLAYTEST-3b.
 

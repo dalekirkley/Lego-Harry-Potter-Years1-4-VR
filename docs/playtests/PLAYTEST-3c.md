@@ -44,3 +44,7 @@
 When you're done, tell me "**PLAYTEST-3c done**" plus anything odd.
 
 **Coming next (Stage 4), from your requests:** eye height, a small, limited table turn, and game scale, all adjustable in VR.
+
+## Result — 2026-12-12: passed
+User: "PLAYTEST-3c done", nothing odd reported.
+Logs: SteamVR used `/interaction_profiles/valve/frame_controller` for both hands; presses arrived for A, B, X, Y, Menu and d-pad down/up/right; no blur uploads during play. Not seen in the log (session ~3 min): View, bumpers, stick clicks (recenter), hand swap, rumble — carried into the Stage 4 playtest.

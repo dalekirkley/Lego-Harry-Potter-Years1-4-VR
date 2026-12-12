@@ -148,8 +148,11 @@ DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
     // Log every change between "controllers reaching the game" and not, with the reason.
     static int lastVrState = -1;
     if (cfg->GetBool("input.vr_controllers") && g_vrSeen.load() && lastVrState != (vrOk ? 1 : 0)) {
-        if (vrOk && lastVrState == 0) LOG_I("xinput_hook: VR controllers reaching the game again");
-        else LOG_I("xinput_hook: VR controllers not reaching the game (%s)", xr_bridge::InputStatus());
+        if (vrOk) {
+            if (lastVrState == 0) LOG_I("xinput_hook: VR controllers reaching the game again");
+        } else {
+            LOG_I("xinput_hook: VR controllers not reaching the game (%s)", xr_bridge::InputStatus());
+        }
         lastVrState = vrOk ? 1 : 0;
     }
     // Once controllers were seen (or injection is on) pad 0 stays connected, so a

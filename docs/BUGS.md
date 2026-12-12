@@ -15,12 +15,12 @@ Verified:
 ```
 
 ### BUG-007 — Smear beside the player right after landing a jump
-Severity: sev-2  Stage: 3  Status: fixed, awaiting headset check (PLAYTEST-3c)  Reported: 2026-12-12 (PLAYTEST-3b)
+Severity: sev-2  Stage: 3  Status: closed (no smear reported in PLAYTEST-3c)  Reported: 2026-12-12 (PLAYTEST-3b)
 Hypothesis: BUG-002's fix swaps the game's previous-camera value only when it exactly matches last frame's view; landings move the camera in a way that doesn't match, so a frame of stereo motion blur slips through.
 Fix: `render.no_motion_blur` now also sets the game's own `MotionBlurEnabled 0` in pcconfig.txt (D-013 mechanism). Measured (no headset): with the game's blur on, ~15 previous-camera uploads per frame; with it off, none — the blur pass no longer runs at all. The prevView swap stays as a second layer.
 
 ### BUG-006 — Start/Select (Menu/View) on the controllers do nothing
-Severity: sev-2  Stage: 3  Status: fixed, awaiting headset check (PLAYTEST-3c)  Reported: 2026-12-12 (PLAYTEST-3b)
+Severity: sev-2  Stage: 3  Status: closed (Menu, X/Y, d-pad arrived in PLAYTEST-3c; View not yet pressed)  Reported: 2026-12-12 (PLAYTEST-3b)
 Evidence: host log: SteamVR picked `/interaction_profiles/khr/generic_controller` for both hands; that profile has no menu button in fear-vr's bindings and SteamVR maps it to only A, B/X on the right and d-pad down/left-right on the left. No menu or stick-click press arrived all session. Back (Select) was never mapped at all.
 Fix: host patch `host/patches/0001-steam-frame-controller-profile.patch` (D-014): enables SteamVR's `XR_VALVE_frame_controller_interaction` and suggests `/interaction_profiles/valve/frame_controller` with every button; SteamVR now picks it for both hands (no-headset run, 26/26 bindings accepted). Menu = Start, View = Back. Unit-tested layout.
 
