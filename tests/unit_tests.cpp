@@ -1,5 +1,8 @@
 // Unit checks for pure logic: config parsing/validation and hashing.
 // Run: build\bin\Release\unit_tests.exe  (exit code 0 = all passed)
+#include "input/vr_gamepad.h"
+#undef near  // <windows.h> (via xinput) defines these as empty
+#undef far
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -265,6 +268,33 @@ int main() {
         CHECK(LensFromFov(-0.8727f, 0.8727f, 0.7854f, -0.7854f, fovV, hw));
         CHECK(close(fovV, 1.5708f) && close(hw, std::tan(0.7854f) / std::tan(0.8727f)));
         CHECK(!LensFromFov(0, 0, 0, 0, fovV, hw));
+    }
+
+    {   // Stage 3: VR controllers -> virtual gamepad
+        using namespace lhpvr::vr_gamepad;
+        const auto close = [](float x, float y) { return std::fabs(x - y) < 1e-3f; };
+        FearVrInputState s{};
+        s.moveX = 1.0f; s.moveY = -0.5f; s.turnX = -1.0f;
+        s.buttons = FEARVR_IB_RIGHT_PRIMARY | FEARVR_IB_LEFT_SECONDARY | FEARVR_IB_LEFT_MENU;
+        s.trigger[FEARVR_HAND_RIGHT] = 1.0f;
+        s.squeeze[FEARVR_HAND_LEFT] = 0.9f;
+        XINPUT_GAMEPAD p = Map(s, false);  // right-handed: as a gamepad
+        CHECK(p.sThumbLX == 32767 && p.sThumbLY == -16384 && p.sThumbRX == -32767);
+        CHECK(p.wButtons == (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_LEFT_SHOULDER));
+        CHECK(p.bRightTrigger == 255 && p.bLeftTrigger == 0);
+        p = Map(s, true);  // left-handed: every binding mirrored
+        CHECK(p.sThumbLX == -32767 && p.sThumbRX == 32767 && p.sThumbRY == -16384);
+        CHECK(p.wButtons == (XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_RIGHT_SHOULDER));
+        CHECK(p.bLeftTrigger == 255 && p.bRightTrigger == 0);
+        XINPUT_GAMEPAD a{}, b{};
+        a.wButtons = XINPUT_GAMEPAD_A; a.sThumbLX = 1000;
+        b.wButtons = XINPUT_GAMEPAD_B; b.sThumbLX = -20000; b.bLeftTrigger = 9;
+        const XINPUT_GAMEPAD m = Merge(a, b);
+        CHECK(m.wButtons == (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B) && m.sThumbLX == -20000 && m.bLeftTrigger == 9);
+        float amp = 0;
+        CHECK(RumbleHands(65535, 0, true, amp) == FEARVR_HAND_MASK_RIGHT && close(amp, 1.0f));
+        CHECK(RumbleHands(0, 32768, false, amp) == FEARVR_HAND_MASK_RIGHT && amp > 0.49f && amp < 0.51f);
+        CHECK(RumbleHands(0, 0, false, amp) == 0);
     }
 
     std::printf("unit_tests: %d passed, %d failed\n", g_passed, g_failed);

@@ -7,13 +7,13 @@ Gate: hard (Stages 0–4), revisit after Stage 4
 Mode: agentic | Gate: hard | Stage 3 of 10 (Stage 0 passed 2026-12-08, Stage 1 and Stage 2 passed 2026-12-09)
 
 ✅ Built and tested   Stage 0: mod loads, log, live settings, safe mode, version check, uninstall, marker (PLAYTEST-0) · Stage 1: tabletop view (flat preview) — table follows Harry, stick "forward" = away from you (PLAYTEST-1) · Stage 2: stereo 3D in the headset, table placed in front of you, L3+R3 recenter (PLAYTEST-2)
-🔧 Built, not yet tested   Fix for the sideways smear beside characters (BUG-002, motion blur off) · Hold A to fast-forward cutscenes
+🔧 Built, not yet tested   Smear fix (BUG-002) · hold A to fast-forward cutscenes · Steam Frame controllers as a gamepad, hand swap, rumble (PLAYTEST-3)
 🚧 In progress   Nothing
 ⬜ Not started   Frame controls as gamepad (handedness swap) + hold-to-fast-forward cutscenes · table controls/comfort + fade walls/roofs hiding Harry · HUD/menus/cutscenes/audio · in-VR settings · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
 ❓ Need from you   Nothing
 🐞 Open bugs   BUG-002 (sev-2): sideways smear — fixed, check in headset · BUG-001 (sev-3): stereo runs 64–69 pairs/s, not a full 72; picture softer than the headset can show — fix planned in Stage 9
-▶ Next   Claude: rest of Stage 3 (Steam Frame controllers as gamepad, handedness, haptics, desktop simulator).
+▶ Next   You: run PLAYTEST-3 in the headset.
 
 ---
 
@@ -79,11 +79,11 @@ Exit: correct depth, no doubled post effects, comfortable at 72 Hz.
 Gate: PLAYTEST-2 passed 2026-12-09 (all 14 items). Tagged `stage-2-pass`.
 
 ### Stage 3 — Input + simulator
-- [ ] OpenXR action map; Frame controller defaults, Touch fallback, generic fallback (`config/bindings.json`)
-- [ ] Present actions to the game as a virtual gamepad (hook XInput or the game's input read)
-- [ ] Handedness: dominant/off-hand abstraction, **left default**, swap works end to end
-- [ ] Haptics `pulse(hand, strength, duration)` (stud pickup, hit, spell)
-- [ ] Desktop simulator (`src/sim/`) drives head + hands from keyboard/mouse
+- [~] OpenXR action map: fear-vr host actions with suggested bindings for Touch, Index, WMR, Vive, simple and generic controllers. SteamVR maps the Steam Frame controllers onto them and can rebind them in its own binding screen, so no `config/bindings.json` (D-012). Headset check in PLAYTEST-3
+- [~] Virtual gamepad: controller state from the host → pad 0 in the XInput hook, merged with a real pad and test scripts (`src/input/vr_gamepad.h`, flag `input.vr_controllers`). Pad 0 stays connected once controllers were seen. Unit-tested; headset check in PLAYTEST-3
+- [~] Handedness: `input.dominant_hand` (left default) mirrors every binding once (fear-vr MirrorInputHandedness). In-VR swap: hold both grips + both triggers for 2 s (`input.swap_hands_combo`, not saved yet). Unit-tested both ways
+- [~] Haptics: `xr_bridge::Haptic(hands, strength, seconds)`; the game's own gamepad rumble is forwarded to the controllers (heavy motor → off-hand, light → dominant; `input.vr_rumble`). Which events rumble is up to the game. Headset check in PLAYTEST-3
+- [~] Desktop simulator → replaced for Phase 1 (D-012): no-headset tests use button scripts (`lhpvr_press`), the fixed preview head and frame grabs; a head/hand simulator comes with Stage 5T, when hand positions matter
 - [~] Hold a button to fast-forward cutscenes: hold **A** (`cutscene.fast_forward_button`) → game clock ×4 (`cutscene.fast_forward_speed`) only while held and only outside gameplay (fewer than 15 cameras per frame = HUD hidden); flag `cutscene.fast_forward_hold`. Opening cutscene 156 s → 41 s; holding A in gameplay does nothing extra. Built; headset check in PLAYTEST-3
 Exit: whole game playable on the controllers, either hand.
 

@@ -656,4 +656,62 @@ void SetWantStereo(bool want) { g_wantStereo = want; }
 bool HostConnected() { return HostReady(); }
 const char* StatusText() { return g_status; }
 
+// ---- controllers (Stage 3) -------------------------------------------------------------
+namespace {
+uint64_t Seq(volatile uint64_t* p) {
+    return static_cast<uint64_t>(InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(p), 0, 0));
+}
+SRWLOCK g_inputLock = SRWLOCK_INIT;
+uint64_t g_lastSampleId = 0;
+DWORD g_lastSampleTick = 0;
+uint64_t g_hapticId = 0;
+}  // namespace
+
+bool ReadInput(FearVrInputState& out) {
+    if (!HostReady()) return false;
+    FearVrInputState s{};
+    bool ok = false;
+    for (int tries = 0; tries < 8 && !ok; ++tries) {
+        const uint64_t a = Seq(&g_shared->inputSequence);
+        if (a == 0 || (a & 1ULL)) {
+            YieldProcessor();
+            continue;
+        }
+        MemoryBarrier();
+        s = g_shared->input;
+        MemoryBarrier();
+        ok = Seq(&g_shared->inputSequence) == a;
+    }
+    if (!ok || (s.flags & FEARVR_IF_VALID) == 0 || (s.flags & FEARVR_IF_FOCUSED) == 0) return false;
+    // stale: the host stopped publishing (hung, closed, headset asleep)
+    AcquireSRWLockExclusive(&g_inputLock);
+    const DWORD now = GetTickCount();
+    if (s.sampleId != g_lastSampleId) {
+        g_lastSampleId = s.sampleId;
+        g_lastSampleTick = now;
+    }
+    const bool fresh = now - g_lastSampleTick < 250;
+    ReleaseSRWLockExclusive(&g_inputLock);
+    if (!fresh) return false;
+    out = s;
+    return true;
+}
+
+void Haptic(uint32_t handMask, float amplitude, float seconds) {
+    if (!HostReady() || handMask == 0) return;
+    FearVrHapticRequest r{};
+    r.requestId = ++g_hapticId;
+    r.durationNs = static_cast<uint64_t>((seconds > 0.0f ? seconds : 0.001f) * 1e9f);
+    r.amplitude = amplitude < 0.0f ? 0.0f : (amplitude > 1.0f ? 1.0f : amplitude);
+    r.frequency = 0.0f;  // runtime default
+    r.handMask = handMask;
+    r.flags = FEARVR_HF_VALID;
+    auto* seq = reinterpret_cast<volatile LONG64*>(&g_shared->hapticSequence);
+    InterlockedIncrement64(seq);  // odd: writing
+    MemoryBarrier();
+    g_shared->haptic = r;
+    MemoryBarrier();
+    InterlockedIncrement64(seq);  // even: complete
+}
+
 }  // namespace lhpvr::xr_bridge

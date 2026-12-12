@@ -14,6 +14,8 @@
 // and the host shows it on a flat floating screen.
 #include <cstdint>
 
+#include "protocol.h"
+
 struct IDirect3DDevice9;
 
 namespace lhpvr::xr_bridge {
@@ -40,6 +42,13 @@ EyeTarget NextEye();
 void SetWantStereo(bool want);
 
 bool HostConnected();
+
+// Latest controller state from the host (Stage 3). False: no host, headset
+// not focused, or no new sample for 250 ms. Any thread.
+bool ReadInput(FearVrInputState& out);
+// Rumble: FEARVR_HAND_MASK_* (physical controllers), strength 0..1, seconds.
+// A newer request replaces an older one.
+void Haptic(uint32_t handMask, float amplitude, float seconds);
 const char* StatusText();  // for the SMOKE line
 
 }  // namespace lhpvr::xr_bridge

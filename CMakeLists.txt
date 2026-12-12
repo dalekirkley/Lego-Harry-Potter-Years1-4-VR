@@ -81,6 +81,7 @@ target_link_options(lhpvr_d3d9 PRIVATE /SAFESEH:NO)
 # --- tests (no headset needed) ---
 add_executable(unit_tests tests/unit_tests.cpp)
 target_link_libraries(unit_tests PRIVATE lhpvr_core)
+target_include_directories(unit_tests PRIVATE ${CMAKE_SOURCE_DIR}/third_party/fear-vr/src/common)
 
 # Stand-in "game": links d3d9.lib, so Windows loads d3d9.dll from bin/ = ours.
 add_executable(d3d9_harness WIN32 tests/d3d9_harness.cpp)

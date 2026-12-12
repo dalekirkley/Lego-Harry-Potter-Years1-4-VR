@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <vector>
 
@@ -17,7 +18,9 @@
 #include "diagnostics/log.h"
 #include "core/table_math.h"
 #include "input/press_script.h"
+#include "input/vr_gamepad.h"
 #include "render/tabletop.h"
+#include "vr/xr_bridge.h"
 
 namespace lhpvr::xinput_hook {
 namespace {
@@ -27,6 +30,11 @@ using GetCaps_t = DWORD(WINAPI*)(DWORD, DWORD, XINPUT_CAPABILITIES*);
 GetState_t g_realGetState = nullptr;
 std::atomic<uint16_t> g_buttons{0};  // pad 0 buttons as the game last saw them
 GetCaps_t g_realGetCaps = nullptr;
+using SetState_t = DWORD(WINAPI*)(DWORD, XINPUT_VIBRATION*);
+SetState_t g_realSetState = nullptr;
+std::atomic<bool> g_vrSeen{false};  // VR controller input has reached the game this session
+std::atomic<unsigned> g_rumbles{0};
+XINPUT_GAMEPAD g_lastPad{};
 bool g_installed = false;
 bool g_inject = false;  // dev.input_inject: test scripts + pad 0 always connected
 
@@ -34,7 +42,6 @@ std::mutex g_mu;
 std::vector<press::Step> g_script;
 ULONGLONG g_scriptStart = 0;
 uint32_t g_scriptTotal = 0;
-uint32_t g_lastInjected = 0;
 DWORD g_packet = 0x10000;
 
 std::atomic<unsigned> g_polls{0}, g_pollsLastSecond{0};
@@ -85,44 +92,107 @@ void WatchRecenterCombo(const XINPUT_GAMEPAD& pad) {
     }
 }
 
+std::atomic<bool> g_handsSwapped{false};  // in-VR swap combo (not saved; Stage 9 menu will save it)
+
+bool LeftHanded() { return (live_config::Get()->GetString("input.dominant_hand") == "left") != g_handsSwapped.load(); }
+
+// Hold both grips + both triggers for 2 s: swap which hand is dominant
+// (input.swap_hands_combo). Both controllers buzz to confirm. Once per hold.
+void WatchSwapCombo(const FearVrInputState& s) {
+    static DWORD since = 0;
+    static bool fired = false;
+    const bool held = s.squeeze[0] > 0.8f && s.squeeze[1] > 0.8f && s.trigger[0] > 0.8f && s.trigger[1] > 0.8f;
+    if (!held || !live_config::Get()->GetBool("input.swap_hands_combo")) {
+        since = 0;
+        fired = false;
+        return;
+    }
+    const DWORD now = time_scale::RealTicks();
+    if (!since) since = now;
+    if (!fired && now - since >= 2000) {
+        fired = true;
+        g_handsSwapped = !g_handsSwapped.load();
+        LOG_I("xinput_hook: hands swapped - dominant hand is now %s", LeftHanded() ? "left" : "right");
+        xr_bridge::Haptic(FEARVR_HAND_MASK_LEFT | FEARVR_HAND_MASK_RIGHT, 0.6f, 0.3f);
+    }
+}
+
+// Pad 0 as the game sees it = real gamepad + VR controllers (input.vr_controllers)
+// + developer test scripts (dev.input_inject), merged.
 DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
     ++g_polls;
     DWORD r = g_realGetState(user, state);
     if (user != 0 || !state) return r;
-    if (!g_inject) {
-        g_buttons = r == ERROR_SUCCESS ? state->Gamepad.wButtons : 0;
-        if (r == ERROR_SUCCESS) {
-            WatchRecenterCombo(state->Gamepad);
-            RotateMoveStick(state->Gamepad);
-        }
+    const bool realOk = r == ERROR_SUCCESS;
+    XINPUT_GAMEPAD pad{};
+    if (realOk) pad = state->Gamepad;
+
+    bool synthetic = false;
+    FearVrInputState vr{};
+    if (live_config::Get()->GetBool("input.vr_controllers") && xr_bridge::ReadInput(vr)) {
+        WatchSwapCombo(vr);
+        pad = vr_gamepad::Merge(pad, vr_gamepad::Map(vr, LeftHanded()));
+        if (!g_vrSeen.exchange(true)) LOG_I("xinput_hook: VR controllers active (pad 0 = controllers%s)", realOk ? " + gamepad" : "");
+    }
+    // Once controllers were seen (or injection is on) pad 0 stays connected, so a
+    // headset losing focus never pops the game's "controller disconnected" prompt.
+    synthetic = g_vrSeen.load() || g_inject;
+    if (g_inject) {
+        const uint32_t inj = InjectedNow();
+        pad.wButtons |= static_cast<WORD>(inj & 0xFFFF);
+        if (inj & press::kStickUp) pad.sThumbLY = 32767;
+        if (inj & press::kStickDown) pad.sThumbLY = -32768;
+        if (inj & press::kStickLeft) pad.sThumbLX = -32768;
+        if (inj & press::kStickRight) pad.sThumbLX = 32767;
+    }
+    if (!realOk && !synthetic) {
+        g_buttons = 0;
         return r;
     }
-    // Pad 0 always reads as connected while injection is on, so the game never
-    // sees it appear/disappear (avoids "controller disconnected" prompts).
-    if (r != ERROR_SUCCESS) {
-        ZeroMemory(state, sizeof(*state));
+    WatchRecenterCombo(pad);
+    RotateMoveStick(pad);  // after merging, so every source walks "away from you"
+    g_buttons = pad.wButtons;
+    if (synthetic) {
+        // our own packet counter: changes exactly when what the game sees changes
+        if (memcmp(&pad, &g_lastPad, sizeof(pad)) != 0) {
+            g_lastPad = pad;
+            ++g_packet;
+        }
+        state->dwPacketNumber = g_packet;
         r = ERROR_SUCCESS;
     }
-    const uint32_t inj = InjectedNow();
-    if (inj != g_lastInjected) {
-        g_lastInjected = inj;
-        ++g_packet;
+    state->Gamepad = pad;
+    return r;
+}
+
+// Game rumble -> controller rumble (input.vr_rumble). The game repeats the
+// call while a rumble lasts; we refresh a short pulse every 50 ms and stop
+// the controllers when the game sets both motors to 0.
+DWORD WINAPI HookSetState(DWORD user, XINPUT_VIBRATION* vib) {
+    const DWORD r = g_realSetState(user, vib);
+    if (user != 0 || !vib || !g_vrSeen.load() || !live_config::Get()->GetBool("input.vr_rumble")) return r;
+    static DWORD lastSent = 0;
+    static bool rumbling = false;
+    const DWORD now = time_scale::RealTicks();
+    float amp = 0.0f;
+    const uint32_t hands = vr_gamepad::RumbleHands(vib->wLeftMotorSpeed, vib->wRightMotorSpeed, LeftHanded(), amp);
+    if (hands) {
+        if (!rumbling || now - lastSent >= 50) {
+            xr_bridge::Haptic(hands, amp, 0.1f);
+            lastSent = now;
+            if (!rumbling && g_rumbles++ == 0) LOG_I("xinput_hook: first game rumble sent to the controllers");
+        }
+        rumbling = true;
+    } else if (rumbling) {
+        xr_bridge::Haptic(FEARVR_HAND_MASK_LEFT | FEARVR_HAND_MASK_RIGHT, 0.0f, 0.001f);
+        rumbling = false;
     }
-    state->Gamepad.wButtons |= static_cast<WORD>(inj & 0xFFFF);
-    if (inj & press::kStickUp) state->Gamepad.sThumbLY = 32767;
-    if (inj & press::kStickDown) state->Gamepad.sThumbLY = -32768;
-    if (inj & press::kStickLeft) state->Gamepad.sThumbLX = -32768;
-    if (inj & press::kStickRight) state->Gamepad.sThumbLX = 32767;
-    state->dwPacketNumber += g_packet;
-    g_buttons = state->Gamepad.wButtons;
-    WatchRecenterCombo(state->Gamepad);
-    RotateMoveStick(state->Gamepad);  // after injection, so test scripts see what a real pad would
     return r;
 }
 
 DWORD WINAPI HookGetCaps(DWORD user, DWORD flags, XINPUT_CAPABILITIES* caps) {
     DWORD r = g_realGetCaps(user, flags, caps);
-    if (g_inject && user == 0 && caps && r != ERROR_SUCCESS) {
+    if ((g_inject || g_vrSeen.load()) && user == 0 && caps && r != ERROR_SUCCESS) {
         ZeroMemory(caps, sizeof(*caps));
         caps->Type = XINPUT_DEVTYPE_GAMEPAD;
         caps->SubType = XINPUT_DEVSUBTYPE_GAMEPAD;
@@ -141,7 +211,9 @@ bool Install() {
     const auto cfg = live_config::Get();
     g_inject = cfg->GetBool("dev.input_inject");
     // also needed (without injection) for the tabletop stick fix
-    if (!g_inject && !cfg->GetBool("features.tabletop") && !cfg->GetBool("cutscene.fast_forward_hold")) return false;
+    if (!g_inject && !cfg->GetBool("features.tabletop") && !cfg->GetBool("cutscene.fast_forward_hold") &&
+        !(cfg->GetBool("features.vr_enabled") && cfg->GetBool("input.vr_controllers")))
+        return false;
     HMODULE xi = GetModuleHandleW(L"xinput1_3.dll");
     if (!xi) xi = LoadLibraryW(L"xinput1_3.dll");
     if (!xi) {
@@ -159,6 +231,9 @@ bool Install() {
     }
     if (gc && MH_CreateHook(gc, reinterpret_cast<void*>(&HookGetCaps), reinterpret_cast<void**>(&g_realGetCaps)) == MH_OK)
         MH_EnableHook(gc);
+    void* ss = reinterpret_cast<void*>(GetProcAddress(xi, "XInputSetState"));
+    if (ss && MH_CreateHook(ss, reinterpret_cast<void*>(&HookSetState), reinterpret_cast<void**>(&g_realSetState)) == MH_OK)
+        MH_EnableHook(ss);
     g_installed = true;
     if (g_inject) LOG_I("xinput_hook: injection ready (drop a script in lhpvr_press)");
     else LOG_I("xinput_hook: gamepad hook ready (tabletop stick fix)");
