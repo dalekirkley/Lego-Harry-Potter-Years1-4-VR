@@ -14,6 +14,7 @@
 #include "core/time_scale.h"
 #include "core/entry.h"
 #include "core/table_math.h"
+#include "core/view_align.h"
 #include "diagnostics/log.h"
 #include "render/camera_hook.h"
 #include "render/view_math.h"
@@ -46,6 +47,8 @@ uint32_t g_roomGeneration = 0;
 bool g_lensValid = false;
 float g_lensFov = 0.0f, g_lensHw = 0.0f;
 
+view_align::State g_align;
+bool g_jumpedSinceAlign = false;
 std::atomic<bool> g_recenterAsked{false};
 
 // The player's adjustments (guarded by g_lock). Taken from the settings at
@@ -144,6 +147,25 @@ void OnPresent() {
             g_tableYaw = table::YawOf(game);
             LOG_I("tabletop: table placed at (%.2f %.2f %.2f), heading %.0f deg", g_anchor.x, g_anchor.y, g_anchor.z,
                   g_tableYaw * 57.29578f);
+        }
+        g_jumpedSinceAlign |= jumped;
+    }
+    if (want && haveGame && g_anchorValid) {
+        // table.align_to_game_camera: snap the heading to the game camera's once it
+        // settles after a new area / cutscene start or end / cutscene camera cut
+        const bool gameHasControl = camera_hook::NonInteractive();
+        if (g_align.init && gameHasControl != g_align.nonInteractive)
+            LOG_I("tabletop: %s (cameras/frame %u)", gameHasControl ? "the game has control (cutscene/menu)" : "the player has control",
+                  camera_hook::StableCameras());
+        const view_align::Reason r =
+            view_align::Update(g_align, table::YawOf(game), {game[12], game[13], game[14]}, gameHasControl,
+                               g_jumpedSinceAlign, g_tableYaw, dt);
+        g_jumpedSinceAlign = false;
+        if (r != view_align::Reason::None && cfg->GetBool("table.align_to_game_camera")) {
+            const float before = g_tableYaw;
+            g_tableYaw = table::YawOf(game);
+            LOG_I("tabletop: view turned to the game camera (%s): heading %.0f -> %.0f deg", view_align::ReasonText(r),
+                  before * 57.29578f, g_tableYaw * 57.29578f);
         }
     }
 

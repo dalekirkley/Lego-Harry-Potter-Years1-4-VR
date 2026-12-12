@@ -15,6 +15,7 @@
 #include "input/press_script.h"
 #include "core/time_scale.h"
 #include "core/table_math.h"
+#include "core/view_align.h"
 #include "core/pcconfig.h"
 
 #include <cmath>
@@ -362,6 +363,60 @@ int main() {
         keep = ParseOriginals(FormatOriginals(keep));
         ch = Apply(t, {{"DoFEnabled", "0", false}, {"Vibration", "1", false}}, keep);  // flags off: restore
         CHECK(ch.size() == 2 && keep.empty() && t == orig);
+    }
+
+    {   // Stage 4: view alignment to the game camera (table.align_to_game_camera)
+        using namespace lhpvr::view_align;
+        const float dt = 1.0f / 144.0f;
+        const float a = 90.0f * kDeg;
+        CHECK(std::fabs(AngleDiff(170.0f * kDeg, -170.0f * kDeg) - (-20.0f * kDeg)) < 1e-4f);
+        State s;
+        CHECK(Update(s, 0.0f, {0, 0, 0}, false, false, 0.0f, dt) == Reason::None);  // first frame: init
+        // gameplay: the game camera swings around, the table stays put
+        int snaps = 0;
+        for (int i = 0; i < 400; ++i)
+            snaps += Update(s, a * i / 400.0f, {0, 0, 0}, false, false, 0.0f, dt) != Reason::None;
+        CHECK(snaps == 0);
+        // new area: waits until the camera is still for 0.25 s, then one step
+        Reason r = Update(s, a, {50, 0, 0}, false, true, 0.0f, dt);
+        CHECK(r == Reason::None);
+        int frames = 0;
+        while ((r = Update(s, a, {50, 0, 0}, false, false, 0.0f, dt)) == Reason::None && frames < 1000) ++frames;
+        CHECK(r == Reason::NewArea && frames >= 30 && frames <= 40);
+        // cutscene starts; the camera keeps moving: aligned anyway after 1.5 s
+        State c;
+        Update(c, 0.0f, {0, 0, 0}, false, false, 0.0f, dt);
+        frames = 0;
+        r = Reason::None;
+        while (r == Reason::None && frames < 1000) {
+            r = Update(c, a + 0.001f * frames, {0, 0, 0.1f * frames}, true, false, 0.0f, dt);
+            ++frames;
+        }
+        CHECK(r == Reason::ControlTaken && frames >= 210 && frames <= 220);
+        // camera cut inside the cutscene
+        for (int i = 0; i < 100; ++i) Update(c, a, {0, 0, 0}, true, false, a, dt);
+        r = Update(c, -a, {30, 0, 0}, true, false, a, dt);
+        frames = 0;
+        while (r == Reason::None && frames < 1000) r = Update(c, -a, {30, 0, 0}, true, false, a, dt), ++frames;
+        CHECK(r == Reason::CameraCut);
+        // slow pan in a cutscene: nothing until it is 35 degrees away, then after it settles
+        State p;
+        Update(p, 0.0f, {0, 0, 0}, true, false, 0.0f, dt);
+        int panSnaps = 0;
+        float yaw = 0.0f;
+        for (int i = 0; i < 144; ++i) {  // 30 degrees in 1 s
+            yaw += 30.0f * kDeg / 144.0f;
+            panSnaps += Update(p, yaw, {0, 0, 0}, true, false, 0.0f, dt) != Reason::None;
+        }
+        CHECK(panSnaps == 0);
+        for (int i = 0; i < 48; ++i) yaw += 0.2f * kDeg, Update(p, yaw, {0, 0, 0}, true, false, 0.0f, dt);
+        r = Reason::None;
+        for (int i = 0; i < 100 && r == Reason::None; ++i) r = Update(p, yaw, {0, 0, 0}, true, false, 0.0f, dt);
+        CHECK(r == Reason::Drift);
+        // control back to the player, camera already matches: no needless step
+        r = Reason::None;
+        for (int i = 0; i < 200 && r == Reason::None; ++i) r = Update(p, yaw, {0, 0, 0}, false, false, yaw, dt);
+        CHECK(r == Reason::None);
     }
 
     std::printf("unit_tests: %d passed, %d failed\n", g_passed, g_failed);

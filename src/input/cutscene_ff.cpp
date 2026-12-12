@@ -15,7 +15,6 @@
 namespace lhpvr::cutscene_ff {
 namespace {
 
-constexpr unsigned kGameplayCameras = 15;  // D-006: gameplay 20, everything else 5-10
 bool g_active = false;
 
 WORD ButtonMask(const std::string& name) {
@@ -35,9 +34,7 @@ void OnPresent() {
     bool want = false;
     if (cfg->GetBool("cutscene.fast_forward_hold") && xinput_hook::Installed()) {
         const bool held = (xinput_hook::Buttons() & ButtonMask(cfg->GetString("cutscene.fast_forward_button"))) != 0;
-        const unsigned cams = camera_hook::StableCameras();
-        const bool notGameplay = cams != 0 && cams < kGameplayCameras && camera_hook::CamerasLastFrame() < kGameplayCameras;
-        want = held && notGameplay;
+        want = held && camera_hook::NonInteractive();
     }
     if (want != g_active) {
         g_active = want;

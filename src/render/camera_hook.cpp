@@ -217,6 +217,12 @@ unsigned CallsLastFrame() { return g_callsLast; }
 unsigned CamerasLastFrame() { return g_camCountLast; }
 unsigned StableCameras() { return g_stableCameras.load(); }
 
+bool NonInteractive() {
+    constexpr unsigned kGameplayCameras = 12;  // D-006 + 2026-12-12: dormitory gameplay = 14
+    const unsigned cams = g_stableCameras.load();
+    return cams != 0 && cams < kGameplayCameras && CamerasLastFrame() < kGameplayCameras;
+}
+
 bool MainCameraWorld(float out[16]) {
     AcquireSRWLockShared(&g_mainLock);
     const bool ok = g_haveMainLast;

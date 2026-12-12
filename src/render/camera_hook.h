@@ -15,6 +15,10 @@ unsigned CamerasLastFrame();  // distinct camera objects seen last frame
 // Camera count per frame once it has been steady for half a second (0 = not yet).
 // Gameplay (HUD portraits shown) >= 15; title/menus/loading/cutscenes 5-10 (D-006).
 unsigned StableCameras();
+// The game has taken control away from the player (cutscene, menu, loading):
+// the steady camera count is below 12. Gameplay shows HUD portrait cameras
+// (14 in the dormitory hub, 20+ in levels); cutscenes 7, menus 7, loading 10.
+bool NonInteractive();
 // The game's main scene camera (world matrix, before any override) as of the
 // last completed frame; false if the last frame had none.
 bool MainCameraWorld(float out[16]);
