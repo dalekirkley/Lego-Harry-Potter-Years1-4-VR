@@ -27,6 +27,7 @@
 #include "render/camera_hook.h"
 #include "render/vignette.h"
 #include "diagnostics/hitch_probe.h"
+#include "diagnostics/ex_survey.h"
 #include "render/shader_pairs.h"
 #include "render/motion_blur.h"
 #include "render/recon.h"
@@ -191,6 +192,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
         QueryPerformanceCounter(&now);
         QueryPerformanceFrequency(&f);
         lhpvr::hitch_probe::OnPresent((now.QuadPart - presentStart.QuadPart) * 1000.0 / f.QuadPart);
+        lhpvr::ex_survey::OnPresent();
     }
     return g_realPresent(dev, src, dst, wnd, dirty);
 }
@@ -233,6 +235,7 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
             g_reconInstalled = true;
         }
         lhpvr::hitch_probe::Install(*out, g_reconInstalled);
+        lhpvr::ex_survey::Install(*out);
         lhpvr::shader_pairs::Install();
     }
     return hr;

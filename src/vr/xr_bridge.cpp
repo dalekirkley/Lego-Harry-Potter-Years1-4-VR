@@ -1,4 +1,4 @@
-#include "vr/xr_bridge.h"
+﻿#include "vr/xr_bridge.h"
 
 #include <windows.h>
 #include <d3d9.h>
@@ -70,6 +70,12 @@ uint64_t g_pairs = 0, g_monoFrames = 0, g_dropped = 0, g_waitTimeouts = 0;
 double g_copyMsSum = 0, g_copyMsMax = 0, g_partMs[4] = {};
 double g_gameMs = 0, g_waitMs = 0, g_bridgeMs = 0;  // per 10 s window: outside OnPresent, waiting for the headset, inside
 uint64_t g_presents = 0;
+double g_split[3] = {};  // per copy: GPU still drawing, readback copy, upload+publish (BUG-001)
+uint64_t g_splitN = 0, g_splitPub = 0;
+bool g_bench = false;
+double g_benchMs = 0;
+uint64_t g_benchN = 0;    // dev.bridge_bench: run the copy path every frame without a headset
+bool g_useWorkerFlag();
 LARGE_INTEGER g_leaveTick{};
 double QpcMs(const LARGE_INTEGER& a, const LARGE_INTEGER& b) {
     LARGE_INTEGER f;
@@ -276,8 +282,24 @@ bool IssueReadback(IDirect3DDevice9* game, int b) {
     if (FAILED(game->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
     D3DSURFACE_DESC d{};
     back->GetDesc(&d);
-    const bool ok = d.MultiSampleType == D3DMULTISAMPLE_NONE && EnsureTextures(game, d.Width, d.Height, d.Format) &&
-                    SUCCEEDED(game->GetRenderTargetData(back, g_gameSys[b]));
+    bool ok = d.MultiSampleType == D3DMULTISAMPLE_NONE && EnsureTextures(game, d.Width, d.Height, d.Format);
+    if (ok) {
+        // Timing split (BUG-001): first wait until the GPU has finished drawing
+        // this frame, then time the copy itself. GetRenderTargetData would wait
+        // for the GPU anyway; doing it explicitly tells the two costs apart.
+        LARGE_INTEGER a, m, z;
+        QueryPerformanceCounter(&a);
+        if (!g_useWorkerFlag() && (g_gameQuery || SUCCEEDED(game->CreateQuery(D3DQUERYTYPE_EVENT, &g_gameQuery)))) {
+            g_gameQuery->Issue(D3DISSUE_END);
+            while (g_gameQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH) == S_FALSE) YieldProcessor();
+        }
+        QueryPerformanceCounter(&m);
+        ok = SUCCEEDED(game->GetRenderTargetData(back, g_gameSys[b]));
+        QueryPerformanceCounter(&z);
+        g_split[0] += QpcMs(a, m);
+        g_split[1] += QpcMs(m, z);
+        ++g_splitN;
+    }
     back->Release();
     // Drivers may hold the copy until we lock the surface; flushing starts it now,
     // so it runs while the game draws the next frame.
@@ -288,24 +310,21 @@ bool IssueReadback(IDirect3DDevice9* game, int b) {
     return ok;
 }
 
-// Step 2: collect buffer `b` (waits only if the GPU copy isn't done yet) and
-// upload it into `slot` for one eye, or both eyes for the flat screen.
-bool FinishReadback(int b, int slot, bool bothEyes, int eye) {
-    if (slot < 0 || !g_gameSys[b] || !g_exSys[b]) return false;
-    LARGE_INTEGER t0, t1, t2, f;
+// Step 2a (game thread): wait until the copy into system memory has finished
+// (memcpy path: also copy it into the helper device's buffer).
+bool CollectReadback(int b) {
+    if (!g_gameSys[b] || !g_exSys[b]) return false;
+    LARGE_INTEGER t0, t1;
     QueryPerformanceCounter(&t0);
     D3DLOCKED_RECT src{}, dst{};
     if (FAILED(g_gameSys[b]->LockRect(&src, nullptr, D3DLOCK_READONLY))) return false;  // waits for the GPU copy
-    IDirect3DSurface9* from = g_exSys[b];
     if (g_exAlias[b]) {
         g_gameSys[b]->UnlockRect();
-        from = nullptr;
-        g_exAlias[b]->GetSurfaceLevel(0, &from);
-    } else if (FAILED(g_exSys[b]->LockRect(&dst, nullptr, 0))) {
-        g_gameSys[b]->UnlockRect();
-        return false;
-    }
-    if (!g_exAlias[b]) {
+    } else {
+        if (FAILED(g_exSys[b]->LockRect(&dst, nullptr, 0))) {
+            g_gameSys[b]->UnlockRect();
+            return false;
+        }
         const size_t rowBytes = static_cast<size_t>(g_w) * 4;
         const auto* s = static_cast<const unsigned char*>(src.pBits);
         auto* o = static_cast<unsigned char*>(dst.pBits);
@@ -318,26 +337,48 @@ bool FinishReadback(int b, int slot, bool bothEyes, int eye) {
         g_gameSys[b]->UnlockRect();
     }
     QueryPerformanceCounter(&t1);
+    const double ms = QpcMs(t0, t1);
+    g_partMs[1] += ms;  // wait for GPU + memcpy
+    g_copyMsSum += ms;
+    return true;
+}
+
+// Step 2b (any thread - helper device only): upload buffer `b` into `slot` for
+// one eye, or both eyes for the flat screen.
+bool UploadReadback(int b, int slot, bool bothEyes, int eye) {
+    if (slot < 0 || !g_exSys[b]) return false;
+    LARGE_INTEGER t0, t1;
+    QueryPerformanceCounter(&t0);
+    IDirect3DSurface9* from = g_exSys[b];
+    if (g_exAlias[b]) {
+        from = nullptr;
+        g_exAlias[b]->GetSurfaceLevel(0, &from);
+    }
     bool ok = from != nullptr;
     for (int e = 0; e < FEARVR_EYE_COUNT && ok; ++e) {
         if (!bothEyes && e != eye) continue;
         IDirect3DSurface9* level = nullptr;
-        if (FAILED(g_tex[e][slot]->GetSurfaceLevel(0, &level))) return false;
+        if (FAILED(g_tex[e][slot]->GetSurfaceLevel(0, &level))) {
+            ok = false;
+            break;
+        }
         ok = SUCCEEDED(g_devEx->UpdateSurface(from, nullptr, level, nullptr));
         level->Release();
     }
     if (g_exAlias[b] && from) from->Release();
-    QueryPerformanceCounter(&t2);
-    QueryPerformanceFrequency(&f);
-    const double k = 1000.0 / static_cast<double>(f.QuadPart);
-    const double ms = k * static_cast<double>(t2.QuadPart - t0.QuadPart);
-    g_partMs[1] += k * static_cast<double>(t1.QuadPart - t0.QuadPart);  // wait for GPU + memcpy
-    g_partMs[2] += k * static_cast<double>(t2.QuadPart - t1.QuadPart);  // upload
+    QueryPerformanceCounter(&t1);
+    const double ms = QpcMs(t0, t1);
+    g_partMs[2] += ms;  // upload
     g_copyMsSum += ms;
     if (ms > g_copyMsMax) g_copyMsMax = ms;
     ++g_copySamples;
     return ok;
 }
+
+bool FinishReadback(int b, int slot, bool bothEyes, int eye) {
+    return slot >= 0 && CollectReadback(b) && UploadReadback(b, slot, bothEyes, eye);
+}
+
 void MarkReady(int i, uint64_t frameId) {
     ++g_generation;
     for (int e = 0; e < FEARVR_EYE_COUNT; ++e) {
@@ -360,6 +401,7 @@ void MarkReady(int i, uint64_t frameId) {
 struct CopyJob {
     int buf = 0, slot = -1, eye = 0;
     bool both = false, publish = false;
+    bool uploadOnly = false;  // vr.upload_worker: the game thread already collected the copy
     uint64_t frameId = 0;
 };
 CRITICAL_SECTION g_qLock;
@@ -369,6 +411,8 @@ HANDLE g_qEvent = nullptr, g_idleEvent = nullptr, g_bufFree[2] = {};
 bool g_slotFailed[FEARVR_SLOTS_PER_EYE] = {};
 bool g_workerBusy = false;
 bool g_useWorker = false;  // vr.copy_worker (needs the multithreaded game device)
+bool g_uploadWorker = false;  // vr.upload_worker: upload + publish on the worker (helper device only)
+bool g_useWorkerFlag() { return g_useWorker; }
 
 DWORD WINAPI CopyWorker(void*) {
     for (;;) {
@@ -386,7 +430,16 @@ DWORD WINAPI CopyWorker(void*) {
             --g_qCount;
             LeaveCriticalSection(&g_qLock);
 
-            const bool ok = FinishReadback(job.buf, job.slot, job.both, job.eye);
+            const bool ok = job.uploadOnly ? UploadReadback(job.buf, job.slot, job.both, job.eye)
+                                           : FinishReadback(job.buf, job.slot, job.both, job.eye);
+            LARGE_INTEGER p0, p1;
+            QueryPerformanceCounter(&p0);
+            if (job.uploadOnly && g_exQuery) {
+                // the GPU reads the buffer during the upload: wait before the game reuses it
+                g_exQuery->Issue(D3DISSUE_END);
+                while (g_exQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH) == S_FALSE) Sleep(0);
+            }
+            QueryPerformanceCounter(&p1);
             SetEvent(g_bufFree[job.buf]);
             if (!ok) g_slotFailed[job.slot] = true;
             if (!job.publish) continue;
@@ -396,14 +449,17 @@ DWORD WINAPI CopyWorker(void*) {
                 ++g_dropped;
                 continue;
             }
-            LARGE_INTEGER p0, p1;
-            QueryPerformanceCounter(&p0);
-            if (g_exQuery) {
-                g_exQuery->Issue(D3DISSUE_END);
-                while (g_exQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH) == S_FALSE) Sleep(0);
+            if (!job.uploadOnly) {
+                QueryPerformanceCounter(&p0);
+                if (g_exQuery) {
+                    g_exQuery->Issue(D3DISSUE_END);
+                    while (g_exQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH) == S_FALSE) Sleep(0);
+                }
+                QueryPerformanceCounter(&p1);
             }
-            QueryPerformanceCounter(&p1);
             g_partMs[3] += QpcMs(p0, p1) * 2.0;
+            g_split[2] += QpcMs(p0, p1);
+            ++g_splitPub;
             MarkReady(job.slot, job.frameId);
             if (job.both) ++g_monoFrames; else ++g_pairs;
         }
@@ -413,6 +469,10 @@ DWORD WINAPI CopyWorker(void*) {
 bool StartWorker() {
     InitializeCriticalSection(&g_qLock);
     g_useWorker = live_config::Get()->GetBool("vr.copy_worker");
+    g_bench = live_config::Get()->GetBool("dev.bridge_bench");
+    g_uploadWorker = live_config::Get()->GetBool("vr.upload_worker");
+    LOG_I("xr_bridge: picture upload on %s", g_useWorker ? "the copy worker (vr.copy_worker)"
+                                             : g_uploadWorker ? "a helper thread (vr.upload_worker)" : "the game thread");
     g_qEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     g_idleEvent = CreateEventW(nullptr, TRUE, TRUE, nullptr);
     for (auto& e : g_bufFree) e = CreateEventW(nullptr, TRUE, TRUE, nullptr);
@@ -430,31 +490,7 @@ void Drain() {
 
 // Game thread: queue the readback of the current back buffer into buffer `buf`
 // and give the worker the job. False: nothing was queued.
-bool Enqueue(IDirect3DDevice9* game, int buf, int slot, int eye, bool both, bool publish, uint64_t frameId) {
-    if (slot < 0) return false;
-    if (!g_useWorker) {
-        // default path: collect right here (the left eye one frame later is not
-        // faster on this driver - the copy only happens when the surface is locked)
-        if (!IssueReadback(game, buf) || !FinishReadback(buf, slot, both, eye)) {
-            if (!publish) g_slotFailed[slot] = true;
-            return false;
-        }
-        if (publish) {
-            if (g_slotFailed[slot]) {
-                g_slotFailed[slot] = false;
-                return false;
-            }
-            if (g_exQuery) {
-                g_exQuery->Issue(D3DISSUE_END);
-                while (g_exQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH) == S_FALSE) YieldProcessor();
-            }
-            MarkReady(slot, frameId);
-            if (both) ++g_monoFrames; else ++g_pairs;
-        }
-        return true;
-    }
-    WaitForSingleObject(g_bufFree[buf], 50);  // normally free long ago
-    if (!IssueReadback(game, buf)) return false;
+bool QueueJob(int buf, int slot, int eye, bool both, bool publish, uint64_t frameId, bool uploadOnly) {
     EnterCriticalSection(&g_qLock);
     if (g_qCount == 8) {
         LeaveCriticalSection(&g_qLock);
@@ -463,12 +499,54 @@ bool Enqueue(IDirect3DDevice9* game, int buf, int slot, int eye, bool both, bool
     ResetEvent(g_bufFree[buf]);
     CopyJob& j = g_q[(g_qHead + g_qCount) % 8];
     j.buf = buf, j.slot = slot, j.eye = eye, j.both = both, j.publish = publish, j.frameId = frameId;
+    j.uploadOnly = uploadOnly;
     ++g_qCount;
     g_workerBusy = true;
     ResetEvent(g_idleEvent);
     LeaveCriticalSection(&g_qLock);
     SetEvent(g_qEvent);
     return true;
+}
+
+bool Enqueue(IDirect3DDevice9* game, int buf, int slot, int eye, bool both, bool publish, uint64_t frameId) {
+    if (slot < 0) return false;
+    if (!g_useWorker) {
+        // Default path: the copy into system memory is collected right here (on
+        // classic D3D9 it can't overlap the game's next frame - measured
+        // 2026-12-12, BUG-001). With vr.upload_worker the upload to the headset
+        // side runs on the worker, which only touches the helper device.
+        if (g_uploadWorker) WaitForSingleObject(g_bufFree[buf], 50);  // its last upload is normally long done
+        if (!IssueReadback(game, buf) || !CollectReadback(buf)) {
+            if (!publish) g_slotFailed[slot] = true;
+            return false;
+        }
+        if (g_uploadWorker) return QueueJob(buf, slot, eye, both, publish, frameId, true);
+        if (!UploadReadback(buf, slot, both, eye)) {
+            if (!publish) g_slotFailed[slot] = true;
+            return false;
+        }
+        if (publish) {
+            if (g_slotFailed[slot]) {
+                g_slotFailed[slot] = false;
+                return false;
+            }
+            LARGE_INTEGER p0, p1;
+            QueryPerformanceCounter(&p0);
+            if (g_exQuery) {
+                g_exQuery->Issue(D3DISSUE_END);
+                while (g_exQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH) == S_FALSE) YieldProcessor();
+            }
+            QueryPerformanceCounter(&p1);
+            g_split[2] += QpcMs(p0, p1);
+            ++g_splitPub;
+            MarkReady(slot, frameId);
+            if (both) ++g_monoFrames; else ++g_pairs;
+        }
+        return true;
+    }
+    WaitForSingleObject(g_bufFree[buf], 50);  // normally free long ago
+    if (!IssueReadback(game, buf)) return false;
+    return QueueJob(buf, slot, eye, both, publish, frameId, false);
 }
 void SetNext(Kind kind, int eye, const FearVrRenderRequest& req) {
     AcquireSRWLockExclusive(&g_lock);
@@ -520,6 +598,17 @@ void LogStats() {
     if (g_presents)
         LOG_I("xr_bridge: per frame: game %.2fms, bridge %.2fms (of which waiting for the headset %.2fms), %llu frames",
               g_gameMs / g_presents, g_bridgeMs / g_presents, g_waitMs / g_presents, static_cast<unsigned long long>(g_presents));
+    if (g_splitN)
+        LOG_I("xr_bridge: per copy: GPU still drawing %.2fms, readback %.2fms; per published image: upload wait %.2fms (%llu copies)",
+              g_split[0] / g_splitN, g_split[1] / g_splitN, g_splitPub ? g_split[2] / g_splitPub : 0.0,
+              static_cast<unsigned long long>(g_splitN));
+    if (g_benchN)
+        LOG_I("xr_bridge: bench: game thread held %.2fms per eye copy (%llu copies)", g_benchMs / g_benchN,
+              static_cast<unsigned long long>(g_benchN));
+    g_benchMs = 0;
+    g_benchN = 0;
+    g_split[0] = g_split[1] = g_split[2] = 0;
+    g_splitN = g_splitPub = 0;
     g_gameMs = g_waitMs = g_bridgeMs = 0;
     g_presents = 0;
     g_copyMsSum = g_copyMsMax = 0;
@@ -561,6 +650,36 @@ struct PresentTimer {
 void OnPresent(IDirect3DDevice9* game) {
     if (!g_shared || !g_devEx) return;
     PresentTimer timer;
+    if (g_bench && g_job.kind == Kind::None) {
+        // dev.bridge_bench: no headset is asking for pictures; time one eye copy
+        // per frame as if it were (never set while playing)
+        // same path as one headset eye, without publishing it
+        static int buf = 0;
+        static LARGE_INTEGER last{};
+        LARGE_INTEGER now, done;
+        QueryPerformanceCounter(&now);
+        const bool due = QpcMs(last, now) >= 6.9;  // one eye per 144 Hz tick, like the headset
+        if (!due) {
+        } else if (g_uploadWorker || g_useWorker) {
+            Enqueue(game, buf, 0, buf, false, false, 0);
+        } else if (IssueReadback(game, buf) && FinishReadback(buf, 0, false, buf) && g_exQuery) {
+            LARGE_INTEGER p0, p1;
+            QueryPerformanceCounter(&p0);
+            g_exQuery->Issue(D3DISSUE_END);
+            while (g_exQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH) == S_FALSE) YieldProcessor();
+            QueryPerformanceCounter(&p1);
+            g_split[2] += QpcMs(p0, p1);
+            ++g_splitPub;
+        }
+        if (due) {
+            QueryPerformanceCounter(&done);
+            g_benchMs += QpcMs(now, done);
+            ++g_benchN;
+            last = now;
+            g_slotFailed[0] = false;
+            buf ^= 1;
+        }
+    }
     InterlockedIncrement64(reinterpret_cast<volatile LONG64*>(&g_shared->gameHeartbeat));
     LogStats();
     if (!HostReady()) {

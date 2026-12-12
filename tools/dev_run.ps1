@@ -1,4 +1,4 @@
-# Developer launch: install the current build, start the game windowed, load
+﻿# Developer launch: install the current build, start the game windowed, load
 # save Slot 1 and fast-forward through menus/cutscenes until gameplay, then
 # drop back to normal speed. Uses the dev-only flags dev.input_inject and
 # dev.fast_forward (never for headset play).
@@ -33,7 +33,13 @@ $installOut = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $
 if ($LASTEXITCODE) { throw "install failed: $installOut" }
 $installOut | Select-Object -First 2
 Write-Ini $Speed
-if (Test-Path $log) { Remove-Item $log }
+if (Test-Path $log) {
+    # never delete a log: the player's last session may be in it (keep it like the mod does)
+    $arch = Join-Path $game 'lhpvr-logs'
+    New-Item -ItemType Directory -Force $arch | Out-Null
+    $stamp = (Get-Item $log).LastWriteTime.ToString('yyyyMMdd-HHmmss')
+    Move-Item $log (Join-Path $arch "game-$stamp.log") -Force
+}
 $start = Get-Date
 Start-Process 'steam://rungameid/21130'
 
