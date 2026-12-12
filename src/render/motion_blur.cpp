@@ -26,7 +26,7 @@ std::atomic<Tap> g_tap{nullptr};
 // Main camera view, row-major: this frame (being drawn) and the previous one.
 float g_viewThis[16], g_viewPrev[16];
 bool g_haveThis = false, g_havePrev = false;
-unsigned g_replaced = 0, g_replacedTotal = 0;
+unsigned g_replaced = 0, g_replacedTotal = 0, g_uploads = 0;  // uploads: any write covering prevView
 
 // Shader constants hold the view transposed; prevView keeps 3 rows (columns 0..2 of the view).
 bool MatchesTransposed(const float* rows, const float* view) {
@@ -43,6 +43,7 @@ void WriteTransposed(float* rows, const float* view) {
 
 HRESULT STDMETHODCALLTYPE HookSetVSConstF(IDirect3DDevice9* d, UINT start, const float* data, UINT count) {
     if (const Tap tap = g_tap.load()) tap(start, data, count);
+    if (data && start <= kPrevViewReg && start + count >= kPrevViewReg + 3) ++g_uploads;
     if (data && g_haveThis && g_havePrev && start <= kPrevViewReg && start + count >= kPrevViewReg + 3 &&
         tabletop::Active() && live_config::Get()->GetBool("render.no_motion_blur")) {
         const float* rows = data + (kPrevViewReg - start) * 4;
@@ -85,9 +86,11 @@ void OnPresent() {
     g_replacedTotal += g_replaced;
     g_replaced = 0;
     static unsigned frames = 0;
-    if (++frames % 600 == 0 && g_replacedTotal) {
-        LOG_I("motion_blur: replaced prevView in %u uploads over the last 600 frames", g_replacedTotal);
+    if (++frames % 600 == 0) {
+        if (g_replacedTotal || g_uploads)
+            LOG_I("motion_blur: last 600 frames: %u prevView uploads, %u replaced", g_uploads, g_replacedTotal);
         g_replacedTotal = 0;
+        g_uploads = 0;
     }
 }
 

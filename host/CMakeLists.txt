@@ -1,7 +1,8 @@
 # LEGO HP VR - 64-bit OpenXR host (lhpvr-host.exe).
 #
 # Builds fear-vr's x64 OpenXR host (MIT, third_party/fear-vr @ 85b3af1, see
-# THIRD_PARTY_NOTICES.md) from the pinned checkout, unmodified. The 32-bit mod
+# THIRD_PARTY_NOTICES.md) from the pinned checkout, plus our patches in
+# host/patches (Steam Frame controller profile, D-014). The 32-bit mod
 # (d3d9.dll) talks to it over fear-vr's shared-memory protocol v6
 # (src/common/protocol.h): the host publishes per-eye head poses, the mod
 # renders each eye and hands the images back. Separate build directory, x64:
@@ -21,6 +22,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 set(FEARVR_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fear-vr)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/fearvr_patches.cmake)
 set(FEARVR_VERSION_LABEL "lhpvr")
 # fear-vr's helpers use CMAKE_CURRENT_SOURCE_DIR for the template and git hash.
 set(_saved_src ${CMAKE_CURRENT_SOURCE_DIR})

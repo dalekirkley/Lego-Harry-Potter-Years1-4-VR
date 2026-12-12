@@ -187,8 +187,15 @@ DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
 // call while a rumble lasts; we refresh a short pulse every 50 ms and stop
 // the controllers when the game sets both motors to 0.
 DWORD WINAPI HookSetState(DWORD user, XINPUT_VIBRATION* vib) {
-    const DWORD r = g_realSetState(user, vib);
-    if (user != 0 || !vib || !g_vrSeen.load() || !live_config::Get()->GetBool("input.vr_rumble")) return r;
+    DWORD r = g_realSetState(user, vib);
+    if (user != 0 || !vib) return r;
+    // our pad 0 is connected even without a real gamepad: report success
+    if (r != ERROR_SUCCESS && (g_vrSeen.load() || g_inject)) r = ERROR_SUCCESS;
+    static unsigned calls = 0, nonzero = 0;
+    if (calls++ == 0) LOG_I("xinput_hook: the game sets gamepad rumble (first call)");
+    if ((vib->wLeftMotorSpeed || vib->wRightMotorSpeed) && nonzero++ == 0)
+        LOG_I("xinput_hook: first non-zero game rumble (motors %u/%u)", vib->wLeftMotorSpeed, vib->wRightMotorSpeed);
+    if (!g_vrSeen.load() || !live_config::Get()->GetBool("input.vr_rumble")) return r;
     static DWORD lastSent = 0;
     static bool rumbling = false;
     const DWORD now = time_scale::RealTicks();
@@ -215,6 +222,9 @@ DWORD WINAPI HookGetCaps(DWORD user, DWORD flags, XINPUT_CAPABILITIES* caps) {
         caps->Type = XINPUT_DEVTYPE_GAMEPAD;
         caps->SubType = XINPUT_DEVSUBTYPE_GAMEPAD;
         caps->Gamepad.wButtons = 0xF3FF;
+        caps->Gamepad.bLeftTrigger = caps->Gamepad.bRightTrigger = 0xFF;
+        caps->Gamepad.sThumbLX = caps->Gamepad.sThumbLY = caps->Gamepad.sThumbRX = caps->Gamepad.sThumbRY = -64;
+        caps->Vibration.wLeftMotorSpeed = caps->Vibration.wRightMotorSpeed = 0xFFFF;  // has rumble motors
         r = ERROR_SUCCESS;
     }
     return r;
@@ -232,6 +242,8 @@ bool Install() {
     if (!g_inject && !cfg->GetBool("features.tabletop") && !cfg->GetBool("cutscene.fast_forward_hold") &&
         !(cfg->GetBool("features.vr_enabled") && cfg->GetBool("input.vr_controllers")))
         return false;
+    for (const wchar_t* n : {L"xinput1_1.dll", L"xinput1_2.dll", L"xinput1_3.dll", L"xinput1_4.dll", L"xinput9_1_0.dll"})
+        if (GetModuleHandleW(n)) LOG_I("xinput_hook: game has %ls loaded", n);
     HMODULE xi = GetModuleHandleW(L"xinput1_3.dll");
     if (!xi) xi = LoadLibraryW(L"xinput1_3.dll");
     if (!xi) {

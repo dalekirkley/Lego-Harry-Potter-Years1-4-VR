@@ -303,6 +303,23 @@ int main() {
         FearVrInputState t{};
         t.buttons = FEARVR_IB_LEFT_PRIMARY;  // the left (dominant) lower button stays A
         CHECK(Map(t, true, true).wButtons == XINPUT_GAMEPAD_A && Map(t, true, false).wButtons == XINPUT_GAMEPAD_A);
+        // Steam Frame controllers: labelled buttons, View = Back, Menu = Start
+        FearVrInputState f{};
+        f.flags = FEARVR_IF_VALID | FEARVR_IF_FOCUSED | FEARVR_IF_FRAME_PROFILE;
+        f.moveX = 1.0f; f.turnY = 1.0f;
+        f.buttons = FEARVR_IB_RIGHT_PRIMARY | FEARVR_IB_RIGHT_Y | FEARVR_IB_RIGHT_MENU | FEARVR_IB_LEFT_VIEW |
+                    FEARVR_IB_LEFT_DPAD_DOWN | FEARVR_IB_LEFT_BUMPER;
+        f.trigger[FEARVR_HAND_LEFT] = 1.0f;
+        p = Map(f, false, true);  // right-handed: an Xbox pad
+        CHECK(p.wButtons == (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_BACK |
+                             XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_LEFT_SHOULDER));
+        CHECK(p.sThumbLX == 32767 && p.sThumbRY == 32767 && p.bLeftTrigger == 255 && p.bRightTrigger == 0);
+        p = Map(f, true, true);  // left-handed: sides swap, d-pad down = A, labels unchanged
+        CHECK(p.wButtons == (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_BACK |
+                             XINPUT_GAMEPAD_RIGHT_SHOULDER));
+        CHECK(p.sThumbLY == 32767 && p.sThumbRX == 32767 && p.bRightTrigger == 255 && p.bLeftTrigger == 0);
+        f.buttons = FEARVR_IB_LEFT_DPAD_LEFT | FEARVR_IB_LEFT_DPAD_UP | FEARVR_IB_LEFT_DPAD_RIGHT;
+        CHECK(Map(f, true).wButtons == (XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_B));
     }
 
     {   // game settings file (pcconfig.txt): depth of field off, vibration on, player's values restorable

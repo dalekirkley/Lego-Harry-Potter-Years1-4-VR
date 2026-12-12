@@ -49,3 +49,10 @@
 When you're done, tell me "**PLAYTEST-3b done**" plus anything odd. If you lose the controllers again, note roughly when; the log now records why.
 
 **Coming next (Stage 4), from your requests:** eye height, a small, limited table turn, and game scale, all adjustable in VR.
+
+## Result — 2026-12-12: not passed (re-test in PLAYTEST-3c)
+User report: a smear beside the player right after landing a jump, "as if the motion blur is briefly coming on"; Start/Select on the controllers do nothing. Nothing else reported (depth of field and menus OK).
+Findings from the logs:
+- SteamVR was treating the Steam Frame controllers as a *generic controller*: two buttons per hand, no Menu/View, no stick clicks seen. The host now asks for the Frame controllers' own profile (`valve/frame_controller`); SteamVR picks it, all 26 bindings accepted (BUG-006).
+- Landing smear: the smear fix only replaced an exact match of last frame's camera; landing camera moves slip past it. The game's own `MotionBlurEnabled` switch is now turned off: the game then sends the previous-camera value 0 times per frame instead of ~15 (BUG-007).
+- Rumble: still none — the game never asked for rumble in this session or in no-headset runs with spells and actions (BUG-005 stays open).

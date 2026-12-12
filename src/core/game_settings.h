@@ -1,7 +1,8 @@
 #pragma once
 // Adjusts the game's own settings file (pcconfig.txt) for VR before the game
 // reads it: depth of field off (render.no_depth_of_field) and the game's
-// Vibration option on (input.game_vibration). The player's own values are kept
+// Vibration option on (input.game_vibration), motion blur off
+// (render.no_motion_blur). The player's own values are kept
 // in lhpvr-game-settings.txt and put back when a flag is turned off, the mod
 // is switched off (features.vr_enabled = false) or safe mode is on.
 #include <windows.h>

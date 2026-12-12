@@ -16,6 +16,8 @@ add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE
                         LHPVR_VERSION="${PROJECT_VERSION}")
 add_compile_options(/W4 /utf-8 /permissive-)
 
+include(${CMAKE_SOURCE_DIR}/cmake/fearvr_patches.cmake)
+
 # --- settings table generated from config/schema.json ---
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(SCHEMA_JSON ${CMAKE_SOURCE_DIR}/config/schema.json)

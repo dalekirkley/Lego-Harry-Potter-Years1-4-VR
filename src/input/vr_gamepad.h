@@ -41,7 +41,51 @@ inline BYTE Trigger(float v) {
     return static_cast<BYTE>(std::lround(v * 255.0f));
 }
 
+// Steam Frame controllers (host reports FEARVR_IF_FRAME_PROFILE): they are a
+// split gamepad - left: stick, d-pad, View, bumper; right: stick, A/B/X/Y,
+// Menu, bumper. Labelled buttons always do what they say (A is A, View is
+// Back, Menu is Start). Right-handed: exactly an Xbox pad. Left-handed: the
+// sticks, triggers, grips, bumpers and stick clicks swap sides (walk with the
+// right stick) and the left d-pad becomes a second A/B/X/Y diamond
+// (down = A, right = B, left = X, up = Y) under the free left thumb.
+inline XINPUT_GAMEPAD MapFrame(const FearVrInputState& s, bool leftHanded) {
+    XINPUT_GAMEPAD p{};
+    const uint32_t b = s.buttons;
+    const int L = leftHanded ? FEARVR_HAND_RIGHT : FEARVR_HAND_LEFT;  // hand feeding the gamepad's left side
+    const int R = leftHanded ? FEARVR_HAND_LEFT : FEARVR_HAND_RIGHT;
+    p.sThumbLX = Axis(leftHanded ? s.turnX : s.moveX);
+    p.sThumbLY = Axis(leftHanded ? s.turnY : s.moveY);
+    p.sThumbRX = Axis(leftHanded ? s.moveX : s.turnX);
+    p.sThumbRY = Axis(leftHanded ? s.moveY : s.turnY);
+    p.bLeftTrigger = Trigger(s.trigger[L]);
+    p.bRightTrigger = Trigger(s.trigger[R]);
+    const uint32_t bumperL = leftHanded ? FEARVR_IB_RIGHT_BUMPER : FEARVR_IB_LEFT_BUMPER;
+    const uint32_t bumperR = leftHanded ? FEARVR_IB_LEFT_BUMPER : FEARVR_IB_RIGHT_BUMPER;
+    const uint32_t stickL = leftHanded ? FEARVR_IB_RIGHT_STICK : FEARVR_IB_LEFT_STICK;
+    const uint32_t stickR = leftHanded ? FEARVR_IB_LEFT_STICK : FEARVR_IB_RIGHT_STICK;
+    if (s.squeeze[L] >= kGripOn || (b & bumperL)) p.wButtons |= XINPUT_GAMEPAD_LEFT_SHOULDER;
+    if (s.squeeze[R] >= kGripOn || (b & bumperR)) p.wButtons |= XINPUT_GAMEPAD_RIGHT_SHOULDER;
+    if (b & stickL) p.wButtons |= XINPUT_GAMEPAD_LEFT_THUMB;
+    if (b & stickR) p.wButtons |= XINPUT_GAMEPAD_RIGHT_THUMB;
+    if (b & FEARVR_IB_RIGHT_PRIMARY) p.wButtons |= XINPUT_GAMEPAD_A;
+    if (b & FEARVR_IB_RIGHT_SECONDARY) p.wButtons |= XINPUT_GAMEPAD_B;
+    if (b & FEARVR_IB_RIGHT_X) p.wButtons |= XINPUT_GAMEPAD_X;
+    if (b & FEARVR_IB_RIGHT_Y) p.wButtons |= XINPUT_GAMEPAD_Y;
+    if (b & (FEARVR_IB_RIGHT_MENU | FEARVR_IB_LEFT_MENU)) p.wButtons |= XINPUT_GAMEPAD_START;
+    if (b & FEARVR_IB_LEFT_VIEW) p.wButtons |= XINPUT_GAMEPAD_BACK;
+    const struct { uint32_t bit; WORD pad; WORD diamond; } dpad[] = {
+        {FEARVR_IB_LEFT_DPAD_UP, XINPUT_GAMEPAD_DPAD_UP, XINPUT_GAMEPAD_Y},
+        {FEARVR_IB_LEFT_DPAD_DOWN, XINPUT_GAMEPAD_DPAD_DOWN, XINPUT_GAMEPAD_A},
+        {FEARVR_IB_LEFT_DPAD_LEFT, XINPUT_GAMEPAD_DPAD_LEFT, XINPUT_GAMEPAD_X},
+        {FEARVR_IB_LEFT_DPAD_RIGHT, XINPUT_GAMEPAD_DPAD_RIGHT, XINPUT_GAMEPAD_B},
+    };
+    for (const auto& d : dpad)
+        if (b & d.bit) p.wButtons |= leftHanded ? d.diamond : d.pad;
+    return p;
+}
+
 inline XINPUT_GAMEPAD Map(FearVrInputState s, bool leftHanded, bool menu = false) {
+    if (s.flags & FEARVR_IF_FRAME_PROFILE) return MapFrame(s, leftHanded);  // labelled buttons: no menu mode needed
     if (leftHanded) fearvr::MirrorInputHandedness(s);  // now RIGHT = dominant hand
     XINPUT_GAMEPAD p{};
     p.sThumbLX = Axis(s.moveX);

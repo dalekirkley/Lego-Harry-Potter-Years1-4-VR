@@ -12,3 +12,5 @@ Copyright (C) 2009-2017 Tsuda Kageyu. Full license text: `third_party/minhook/LI
 
 ## OpenXR SDK (Khronos Group) — Apache License 2.0
 Used by the host (`release-1.1.65`). Full license text: `third_party/openxr-sdk/LICENSE`.
+
+**Modifications to fear-vr:** we build fear-vr's host and use its protocol header with our patch `host/patches/0001-steam-frame-controller-profile.patch` applied (adds Steam Frame controller support: extension, actions, bindings, extra button bits). The patch is under the same MIT licence.

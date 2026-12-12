@@ -14,20 +14,31 @@ Fix:
 Verified:
 ```
 
+### BUG-007 — Smear beside the player right after landing a jump
+Severity: sev-2  Stage: 3  Status: fixed, awaiting headset check (PLAYTEST-3c)  Reported: 2026-12-12 (PLAYTEST-3b)
+Hypothesis: BUG-002's fix swaps the game's previous-camera value only when it exactly matches last frame's view; landings move the camera in a way that doesn't match, so a frame of stereo motion blur slips through.
+Fix: `render.no_motion_blur` now also sets the game's own `MotionBlurEnabled 0` in pcconfig.txt (D-013 mechanism). Measured (no headset): with the game's blur on, ~15 previous-camera uploads per frame; with it off, none — the blur pass no longer runs at all. The prevView swap stays as a second layer.
+
+### BUG-006 — Start/Select (Menu/View) on the controllers do nothing
+Severity: sev-2  Stage: 3  Status: fixed, awaiting headset check (PLAYTEST-3c)  Reported: 2026-12-12 (PLAYTEST-3b)
+Evidence: host log: SteamVR picked `/interaction_profiles/khr/generic_controller` for both hands; that profile has no menu button in fear-vr's bindings and SteamVR maps it to only A, B/X on the right and d-pad down/left-right on the left. No menu or stick-click press arrived all session. Back (Select) was never mapped at all.
+Fix: host patch `host/patches/0001-steam-frame-controller-profile.patch` (D-014): enables SteamVR's `XR_VALVE_frame_controller_interaction` and suggests `/interaction_profiles/valve/frame_controller` with every button; SteamVR now picks it for both hands (no-headset run, 26/26 bindings accepted). Menu = Start, View = Back. Unit-tested layout.
+
 ### BUG-005 — No controller rumble: the game's own Vibration option was off
-Severity: sev-3  Stage: 3  Status: fixed, awaiting headset check (PLAYTEST-3b)  Reported: 2026-12-12 (found in logs)
+Severity: sev-3  Stage: 3  Status: open  Reported: 2026-12-12 (found in logs)
 Evidence: `pcconfig.txt` had `Vibration 0`; the log never showed a rumble request from the game.
-Fix: the mod turns the game's Vibration option on at start-up (flag `input.game_vibration`, default on; the player's own value is kept and put back when the flag is off) — D-013.
+Fix (partial): the mod turns the game's Vibration option on at start-up (flag `input.game_vibration`, default on; the player's own value is kept and put back when the flag is off) — D-013. The virtual gamepad now reports rumble motors and accepts rumble calls without a real pad.
+Still: PLAYTEST-3b and no-headset runs (spells, actions, jumps) show the game never calls XInputSetState at all; the pause menu's Controller Options are keyboard keys only. Next: find which events (if any) rumble on PC, or add our own pulses for game events in Stage 8. The log now says when the game first sets rumble.
 
 ### BUG-004 — VR controllers seemed to stop working after the intro
-Severity: sev-2  Stage: 3  Status: fixed, awaiting headset check (PLAYTEST-3b)  Reported: 2026-12-12 (PLAYTEST-3)
+Severity: sev-2  Stage: 3  Status: closed (no problem in PLAYTEST-3b; Frame profile now gives labelled buttons, BUG-006)  Reported: 2026-12-12 (PLAYTEST-3)
 Expected: menus and cutscenes respond to the controllers.  Actual: no response; user switched to the gamepad.
 Evidence: host log: input focus held 18:30:15–18:34:33 and every press arrived; presses after the intro were all on the right controller (buttons 0x10/0x20 = right lower/upper), which the left-handed layout makes X/Y. The one left-lower press (A) at 18:29:58 did fast-forward (game log 10:29:58).
 Hypothesis: layout confusion, not lost input — a right-hander's habit (right lower = confirm) lands on X in the mirrored layout.
 Fix: menu mode (flag `input.menu_either_hand`, default on): outside gameplay, the lower button on either controller is A and the upper is B, and either stick navigates. The log now records when controllers stop reaching the game and why (`xinput_hook: VR controllers not reaching the game (...)`). Unit-tested.
 
 ### BUG-003 — Depth of field blurs parts of the table
-Severity: sev-2 (visual comfort)  Stage: 3  Status: fixed, awaiting headset check (PLAYTEST-3b)  Reported: 2026-12-12 (PLAYTEST-3)
+Severity: sev-2 (visual comfort)  Stage: 3  Status: closed (verified in PLAYTEST-3b)  Reported: 2026-12-12 (PLAYTEST-3)
 Evidence: the game focuses on where its own camera would be, not on our tabletop view, so much of the model is out of focus.
 Fix: the mod sets the game's own `DoFEnabled 0` in pcconfig.txt before the game reads it (flag `render.no_depth_of_field`, default on; D-013). Frame grabs at the same spot: sharpness about 2× higher in every part of the picture; chairs and cat crisp instead of soft.
 

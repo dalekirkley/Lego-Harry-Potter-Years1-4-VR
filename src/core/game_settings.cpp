@@ -109,6 +109,7 @@ void ApplyEarly(HMODULE self) {
     const std::vector<pcconfig::Override> overrides = {
         {"DoFEnabled", "0", modOn && cfg.GetBool("render.no_depth_of_field")},
         {"Vibration", "1", modOn && cfg.GetBool("input.game_vibration")},
+        {"MotionBlurEnabled", "0", modOn && cfg.GetBool("render.no_motion_blur")},
     };
     const auto changes = pcconfig::Apply(text, overrides, originals);
     if (changes.empty()) {
