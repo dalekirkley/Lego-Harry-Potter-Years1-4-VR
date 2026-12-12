@@ -48,6 +48,9 @@ IDirect3DSurface9* g_gameSys[2] = {};
 IDirect3DTexture9* g_exAlias[2] = {};
 IDirect3DQuery9* g_exQuery = nullptr;
 IDirect3DQuery9* g_gameQuery = nullptr;  // on the game device: used only to flush queued work to the GPU
+// vr.d3d9ex: the game's own device is D3D9Ex, so the slot textures are created
+// on it and each eye is copied GPU-to-GPU (StretchRect) - no system memory.
+bool g_direct = false;
 
 uint64_t g_generation = 0;
 
@@ -212,6 +215,33 @@ void ReleaseTextures() {
 }
 
 bool EnsureTextures(IDirect3DDevice9* game, UINT w, UINT h, D3DFORMAT backFmt) {
+    if (g_direct) {
+        if (g_w == w && g_h == h && g_tex[0][0]) return true;
+        Drain();
+        ReleaseTextures();
+        for (uint32_t e = 0; e < FEARVR_EYE_COUNT; ++e)
+            for (uint32_t i = 0; i < FEARVR_SLOTS_PER_EYE; ++i) {
+                HANDLE shared = nullptr;
+                const HRESULT hr = game->CreateTexture(w, h, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT,
+                                                       &g_tex[e][i], &shared);
+                if (FAILED(hr) || !shared) {
+                    LOG_E("xr_bridge: shared eye texture on the game device failed (0x%08lX)", hr);
+                    return false;
+                }
+                FearVrSlot& sl = g_shared->slot[e][i];
+                sl.sharedHandle = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(shared));
+                sl.width = w;
+                sl.height = h;
+                sl.format = FEARVR_FMT_B8G8R8A8;
+                sl.frameId = 0;
+                sl.generation = 0;
+                InterlockedExchange(AtomicState(sl), FEARVR_SLOT_EMPTY);
+            }
+        g_w = w;
+        g_h = h;
+        LOG_I("xr_bridge: copy path direct (D3D9Ex game device, GPU only); eye images %ux%u, 3 slots per eye", w, h);
+        return true;
+    }
     if (g_w == w && g_h == h && g_gameSys[0] && g_gameSys[1]) return true;
     Drain();
     ReleaseTextures();
@@ -508,8 +538,52 @@ bool QueueJob(int buf, int slot, int eye, bool both, bool publish, uint64_t fram
     return true;
 }
 
+// vr.d3d9ex: copy the back buffer into the slot texture(s) on the GPU; when
+// publishing, wait until the GPU has done it (and the frame before it), then
+// hand the pair to the host.
+bool DirectCapture(IDirect3DDevice9* game, int slot, int eye, bool both, bool publish, uint64_t frameId) {
+    IDirect3DSurface9* back = nullptr;
+    if (FAILED(game->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back))) return false;
+    D3DSURFACE_DESC d{};
+    back->GetDesc(&d);
+    LARGE_INTEGER a, m, z;
+    QueryPerformanceCounter(&a);
+    bool ok = EnsureTextures(game, d.Width, d.Height, d.Format);
+    for (int e = 0; e < FEARVR_EYE_COUNT && ok; ++e) {
+        if (!both && e != eye) continue;
+        IDirect3DSurface9* level = nullptr;
+        ok = SUCCEEDED(g_tex[e][slot]->GetSurfaceLevel(0, &level)) &&
+             SUCCEEDED(game->StretchRect(back, nullptr, level, nullptr, D3DTEXF_NONE));
+        if (level) level->Release();
+    }
+    back->Release();
+    QueryPerformanceCounter(&m);
+    g_split[1] += QpcMs(a, m);
+    ++g_splitN;
+    if (!ok) {
+        if (!publish) g_slotFailed[slot] = true;
+        return false;
+    }
+    if (!publish) return true;
+    if (g_slotFailed[slot]) {
+        g_slotFailed[slot] = false;
+        return false;
+    }
+    if (g_gameQuery || SUCCEEDED(game->CreateQuery(D3DQUERYTYPE_EVENT, &g_gameQuery))) {
+        g_gameQuery->Issue(D3DISSUE_END);
+        while (g_gameQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH) == S_FALSE) YieldProcessor();
+    }
+    QueryPerformanceCounter(&z);
+    g_split[2] += QpcMs(m, z);
+    ++g_splitPub;
+    MarkReady(slot, frameId);
+    if (both) ++g_monoFrames; else ++g_pairs;
+    return true;
+}
+
 bool Enqueue(IDirect3DDevice9* game, int buf, int slot, int eye, bool both, bool publish, uint64_t frameId) {
     if (slot < 0) return false;
+    if (g_direct) return DirectCapture(game, slot, eye, both, publish, frameId);
     if (!g_useWorker) {
         // Default path: the copy into system memory is collected right here (on
         // classic D3D9 it can't overlap the game's next frame - measured
@@ -598,7 +672,10 @@ void LogStats() {
     if (g_presents)
         LOG_I("xr_bridge: per frame: game %.2fms, bridge %.2fms (of which waiting for the headset %.2fms), %llu frames",
               g_gameMs / g_presents, g_bridgeMs / g_presents, g_waitMs / g_presents, static_cast<unsigned long long>(g_presents));
-    if (g_splitN)
+    if (g_splitN && g_direct)
+        LOG_I("xr_bridge: per eye: GPU copy queued in %.2fms; per published pair: waiting for the GPU %.2fms (%llu eyes)",
+              g_split[1] / g_splitN, g_splitPub ? g_split[2] / g_splitPub : 0.0, static_cast<unsigned long long>(g_splitN));
+    else if (g_splitN)
         LOG_I("xr_bridge: per copy: GPU still drawing %.2fms, readback %.2fms; per published image: upload wait %.2fms (%llu copies)",
               g_split[0] / g_splitN, g_split[1] / g_splitN, g_splitPub ? g_split[2] / g_splitPub : 0.0,
               static_cast<unsigned long long>(g_splitN));
@@ -617,7 +694,7 @@ void LogStats() {
 
 }  // namespace
 
-void OnDeviceCreated(IDirect3DDevice9*) {
+void OnDeviceCreated(IDirect3DDevice9* game) {
     if (g_started) return;
     g_started = true;
     if (!live_config::Get()->GetBool("features.vr_enabled")) {
@@ -630,7 +707,14 @@ void OnDeviceCreated(IDirect3DDevice9*) {
         LOG_E("xr_bridge: setup failed (error %lu) - flat screen only", GetLastError());
         return;
     }
-    SetFlag(FEARVR_BF_GAME_READY | FEARVR_BF_SHARED_SUPPORTED | FEARVR_BF_CPU_FALLBACK, true);
+    IDirect3DDevice9Ex* ex = nullptr;
+    if (game && SUCCEEDED(game->QueryInterface(__uuidof(IDirect3DDevice9Ex), reinterpret_cast<void**>(&ex))) && ex) {
+        ex->Release();
+        g_direct = true;  // vr.d3d9ex made the game's device an Ex device
+    }
+    LOG_I("xr_bridge: eye pictures go %s", g_direct ? "straight to the headset on the GPU (D3D9Ex)"
+                                                    : "through system memory (classic D3D9)");
+    SetFlag(FEARVR_BF_GAME_READY | FEARVR_BF_SHARED_SUPPORTED | (g_direct ? 0u : FEARVR_BF_CPU_FALLBACK), true);
     g_status = LaunchHost() ? "started" : "no-host";
 }
 
@@ -662,6 +746,10 @@ void OnPresent(IDirect3DDevice9* game) {
         if (!due) {
         } else if (g_uploadWorker || g_useWorker) {
             Enqueue(game, buf, 0, buf, false, false, 0);
+            if (g_direct && (g_gameQuery || SUCCEEDED(game->CreateQuery(D3DQUERYTYPE_EVENT, &g_gameQuery)))) {  // what publishing waits for
+                g_gameQuery->Issue(D3DISSUE_END);
+                while (g_gameQuery->GetData(nullptr, 0, D3DGETDATA_FLUSH) == S_FALSE) YieldProcessor();
+            }
         } else if (IssueReadback(game, buf) && FinishReadback(buf, 0, false, buf) && g_exQuery) {
             LARGE_INTEGER p0, p1;
             QueryPerformanceCounter(&p0);
@@ -755,6 +843,7 @@ void OnPreReset() {
     Drain();
     ReleaseSlot(g_pairSlot);
     g_pairSlot = -1;
+    if (g_direct) ReleaseTextures();  // they live on the game device: made again after the reset
     for (auto*& s : g_gameSys)  // re-made at the new size on the next capture
         if (s) s->Release(), s = nullptr;
     g_w = g_h = 0;

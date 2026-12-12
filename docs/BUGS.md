@@ -27,7 +27,8 @@ Evidence:
 Fix:
 - `render.shader_pair_precompile` (D-016): each pixel shader is predicted from its vertex shader and compiled on a second core at the same time; used only on an exact match. Empty-cache runs: game held up by compiling 9.1–9.2 s → 5.5 s; worst freeze 307–310 ms → 59–106 ms; 335/335 cache files byte-identical to the game's own.
 - Game logs are now kept: lhpvr-logs\game-<time>.log, newest 20.
-Next: PLAYTEST-4 log (probe + archive) to separate game hitches from BUG-001 reuse.
+Update 2026-12-12 (PLAYTEST-4): judder still bad. The game-side probe showed almost no game hitches (worst 25–40 ms, a handful per minute) and no shader compiles during the bad stretches: the judder was the headset hand-off (BUG-001), now fixed by `vr.d3d9ex`. (That session's game log was later deleted by `tools\dev_run.ps1`; it now archives instead, and the numbers above were taken before.)
+Next: PLAYTEST-4b.
 
 ### BUG-007 — Smear beside the player right after landing a jump
 Severity: sev-2  Stage: 3  Status: closed (no smear reported in PLAYTEST-3c)  Reported: 2026-12-12 (PLAYTEST-3b)
@@ -72,4 +73,6 @@ Evidence: lhpvr.log `xr_bridge: per frame` (game ~2.2 ms, bridge ~4.6 ms readbac
 Hypothesis: the GPU→system-memory readback of each eye is the bottleneck (classic D3D9 can't share GPU textures).
 Fix: planned — upgrade the game's device to D3D9Ex for direct GPU sharing (Stage 9), then render eyes larger than the window.
 Update 2026-12-12 (BUG-008): PLAYTEST-4 session host log shows 0 reused frames most of the time but bursts of 3–27% reused; this is the likely source of the judder the user felt. May need to move up from Stage 9.
+Update 2026-12-12 (after PLAYTEST-4, user: "judder was still bad"): PLAYTEST-4 game log: the game itself ran smoothly (hitch probe: 0 hitches in 119 of 151 ten-second windows, no shader compiles in the bad stretches), but the host reused 20–35% of headset frames for minutes at a time (14:30–14:32, 14:37–14:39; game_fps 47–60). Measured split per eye (`dev.bridge_bench`): GPU still drawing 0.3 ms, copy to system memory 2.6 ms, upload to the shared texture 1.0 ms = ~4 ms on the game thread per eye, ~8 of the 13.9 ms per headset frame. Collecting the copy a frame later, staging it on the GPU first, or uploading on a helper thread (`vr.upload_worker`) gave no gain - the driver serialises the copies with the game's own work.
+Fix: `vr.d3d9ex` (D-017, default on) makes the game's device D3D9Ex, so each eye is copied GPU-to-GPU straight into the texture shared with the host: 0.34–0.37 ms per eye in gameplay (windowed and fullscreen), game frame time unchanged, picture identical. Needs the headset check (PLAYTEST-4b). The eye resolution part (1920×1080) remains for Stage 9.
 Verified: —

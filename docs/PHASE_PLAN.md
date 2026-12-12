@@ -6,14 +6,14 @@ Gate: hard (Stages 0–4), revisit after Stage 4
 ## Status — LEGO Harry Potter 1–4 VR (Tabletop) — 2026-12-12
 Mode: agentic | Gate: hard | Stage 4 of 10 (Stage 0 passed 2026-12-08, Stages 1–2 passed 2026-12-09, Stage 3 passed 2026-12-12)
 
-✅ Built and tested   Stage 0: mod loads, safety · Stage 1: tabletop view · Stage 2: stereo 3D, table in front of you · Stage 3: Steam Frame controllers as a gamepad (all buttons), hold A to fast-forward cutscenes, depth of field and motion blur off (PLAYTEST-3/3b/3c)
-🔧 Built, not yet tested   Table height/turn/scale in VR (hold left grip) · less shader stutter in new areas · comfort vignette on fast slides · hand swap, recenter, View (PLAYTEST-4)
+✅ Built and tested   Stage 0: mod loads, safety · Stage 1: tabletop view · Stage 2: stereo 3D, table in front of you · Stage 3: Steam Frame controllers as a gamepad (all buttons), hold A to fast-forward cutscenes, depth of field and motion blur off (PLAYTEST-3/3b/3c) · Stage 4 (PLAYTEST-4): table height/turn/scale in VR, cutaway removed
+🔧 Built, not yet tested   Judder fix: eye pictures go to the headset on the GPU (D3D9Ex, ~0.35 ms instead of ~4 ms per eye) · view turns to the game camera on new areas, cutscenes and camera cuts · hold-A fast-forward no longer triggers in the dormitory (PLAYTEST-4b)
 🚧 In progress   Nothing
-⬜ Not started   Table grabbing (5T) · wand pointer (6T) · HUD/menus/cutscenes/audio · in-VR settings · packaging
+⬜ Not started   Table grabbing (5T) · wand pointer (6T) · HUD/menus/cutscenes/audio · in-VR settings · sharper eye images (Stage 9) · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
 ❓ Need from you   Nothing
-🐞 Open bugs   BUG-008 (sev-2): stutter — shader part improved, headset-pacing part = BUG-001 · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8 · BUG-001 (sev-3): 64–69 pairs/s — Stage 9
-▶ Next   You: run PLAYTEST-4 in the headset.
+🐞 Open bugs   BUG-008 (sev-2) + BUG-001 (sev-3): judder — fix built, needs your headset check · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8
+▶ Next   You: run PLAYTEST-4b in the headset.
 
 ---
 
@@ -96,14 +96,16 @@ PLAYTEST-3 (2026-12-12): smear fix verified; not passed — controllers were map
 
 ### Stage 4 — Comfort + table controls (seated)
 - [~] Recenter (L3+R3, keeps your height/turn/scale), table placed 0.4 m ahead / 0.45 m below the head (`table.preview_*`)
-- [~] **Eye height in VR**: hold left grip + right stick up/down (`table.height_offset_m`), saved (D-015)
-- [~] **Small table turn**: hold left grip + right stick left/right, model turns in place, ±45° (`table.turn_deg`, `table.turn_limit_deg`), saved
-- [~] **Game scale in VR**: hold left grip + left stick up/down (`table.world_scale`), saved; right stick click resets all three
+- [x] **Eye height in VR**: hold left grip + right stick up/down (`table.height_offset_m`), saved (D-015)
+- [x] **Small table turn**: hold left grip + right stick left/right, model turns in place, ±45° (`table.turn_deg`, `table.turn_limit_deg`), saved
+- [x] **Game scale in VR**: hold left grip + left stick up/down (`table.world_scale`), saved; right stick click resets all three
 - [~] Follow: smooth follow with `table.follow_speed` (0 = table stays put). "Snap to room" mode not built (D-015)
 - [~] Vignette while the table slides faster than Harry runs (`comfort.vignette`, `comfort.vignette_strength`). Level transitions: the game's own fade (D-015)
 - [x] Play boundary: SteamVR draws its own; table within arm's reach (D-015)
 - [x] ~~Dollhouse cutaway~~ — removed at the user's request (too extreme, hid needed information; D-016). Per-wall fade/outline (D-008 c/d) only if a playtest asks
 - [~] Less shader-compile stutter: pixel shaders compile on a second core alongside their vertex shaders (`render.shader_pair_precompile`, D-016); stutter probe in the log (`diagnostics.hitch_probe`); game logs archived in lhpvr-logs
+- [~] **Judder fix**: eye pictures copied GPU-to-GPU on a D3D9Ex game device (`vr.d3d9ex`, D-017; BUG-001/008), ~0.35 ms instead of ~4 ms per eye
+- [~] **View follows the game camera** at new areas, cutscene start/end and camera cuts, one step after the camera settles (`table.align_to_game_camera`, D-017)
 Exit: hours-long seated play without discomfort; Harry is never hidden behind a wall or roof for more than a moment.
 
 ### Stage 5T — Table interaction

@@ -28,6 +28,7 @@
 #include "render/vignette.h"
 #include "diagnostics/hitch_probe.h"
 #include "diagnostics/ex_survey.h"
+#include "render/ex_pools.h"
 #include "render/shader_pairs.h"
 #include "render/motion_blur.h"
 #include "render/recon.h"
@@ -57,6 +58,10 @@ void ApplyWindowOverride(D3DPRESENT_PARAMETERS* pp) {
 
 // vtable slots (from d3d9.h interface order)
 constexpr int kD3D9_CreateDevice = 16;
+bool g_d3dIsEx = false;
+bool g_deviceIsEx = false;   // the game's device was made with CreateDeviceEx
+D3DPRESENT_PARAMETERS g_pp{};  // the mode it is in now
+bool g_havePP = false;  // vr.d3d9ex: the game got an IDirect3D9Ex object
 constexpr int kDevice_Reset = 16;
 constexpr int kDevice_Present = 17;
 
@@ -201,9 +206,20 @@ HRESULT STDMETHODCALLTYPE HookReset(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS
     ++g_resets;
     ApplyWindowOverride(pp);
     LogPresentParams("Reset", pp);
+    if (g_deviceIsEx && pp && g_havePP && pp->BackBufferWidth == g_pp.BackBufferWidth &&
+        pp->BackBufferHeight == g_pp.BackBufferHeight && pp->Windowed == g_pp.Windowed &&
+        pp->BackBufferFormat == g_pp.BackBufferFormat && pp->BackBufferCount == g_pp.BackBufferCount &&
+        pp->MultiSampleType == g_pp.MultiSampleType) {
+        // vr.d3d9ex: an Ex device is never lost, and nothing changes - a real
+        // Reset would only fail because of the managed-texture stand-ins
+        LOG_I("Reset skipped (D3D9Ex device, same mode)");
+        return D3D_OK;
+    }
     lhpvr::xr_bridge::OnPreReset();
     const HRESULT hr = g_realReset(dev, pp);
-    LOG_I("Reset -> 0x%08lX", hr);
+    LOG_I("Reset -> 0x%08lX%s", hr,
+          (FAILED(hr) && g_deviceIsEx) ? " (D3D9Ex: mode change needs every DEFAULT resource released; see BUG-001)" : "");
+    if (SUCCEEDED(hr) && pp) g_pp = *pp, g_havePP = true;
     return hr;
 }
 
@@ -217,8 +233,38 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
     LogPresentParams("CreateDevice", pp);
     LOG_I("CreateDevice: adapter=%u type=%d flags=0x%08lX%s", adapter, type, flags,
           (flags & D3DCREATE_PUREDEVICE) ? " (PURE device)" : "");
-    const HRESULT hr = g_realCreateDevice(d3d, adapter, type, focus, flags, pp, out);
-    LOG_I("CreateDevice -> 0x%08lX device=%p", hr, (SUCCEEDED(hr) && out) ? *out : nullptr);
+    HRESULT hr = E_FAIL;
+    bool ex = false;
+    static bool inEx = false;  // CreateDeviceEx might come back through CreateDevice
+    if (g_d3dIsEx && pp && out && !inEx) {
+        // vr.d3d9ex: same device, created as D3D9Ex so eye pictures can be shared on the GPU
+        D3DDISPLAYMODEEX mode{sizeof(mode), pp->BackBufferWidth, pp->BackBufferHeight, pp->FullScreen_RefreshRateInHz,
+                              pp->BackBufferFormat, D3DSCANLINEORDERING_PROGRESSIVE};
+        IDirect3DDevice9Ex* devEx = nullptr;
+        inEx = true;
+        hr = static_cast<IDirect3D9Ex*>(d3d)->CreateDeviceEx(adapter, type, focus, flags, pp, pp->Windowed ? nullptr : &mode,
+                                                             &devEx);
+        inEx = false;
+        LOG_I("CreateDeviceEx -> 0x%08lX device=%p", hr, SUCCEEDED(hr) ? devEx : nullptr);
+        if (SUCCEEDED(hr)) {
+            *out = devEx;
+            ex = true;
+        }
+    }
+    if (!ex) {
+        hr = g_realCreateDevice(d3d, adapter, type, focus, flags, pp, out);
+        LOG_I("CreateDevice -> 0x%08lX device=%p", hr, (SUCCEEDED(hr) && out) ? *out : nullptr);
+    }
+    if (ex && !lhpvr::ex_pools::Install(*out)) {
+        // without stand-ins the game's managed textures would fail: use a classic device
+        (*out)->Release();
+        *out = nullptr;
+        ex = false;
+        LOG_E("vr.d3d9ex: falling back to a classic D3D9 device");
+        hr = g_realCreateDevice(d3d, adapter, type, focus, flags, pp, out);
+    }
+    g_deviceIsEx = ex;
+    if (SUCCEEDED(hr) && pp) g_pp = *pp, g_havePP = true;
     if (SUCCEEDED(hr) && out && *out && !g_realPresent) {
         bool ok = Hook(VtableSlot(*out, kDevice_Present), reinterpret_cast<void*>(&HookPresent),
                        reinterpret_cast<void**>(&g_realPresent), "IDirect3DDevice9::Present");
@@ -252,8 +298,23 @@ extern "C" IDirect3D9* WINAPI LhpDirect3DCreate9(UINT sdkVersion) {
         SetLastError(lhpvr::SystemD3D9LoadError());
         return nullptr;
     }
-    IDirect3D9* d3d = real(sdkVersion);
-    LOG_I("Direct3DCreate9(sdk=%u) -> %p", sdkVersion, d3d);
+    IDirect3D9* d3d = nullptr;
+    const auto cfg = lhpvr::live_config::Get();
+    if (lhpvr::entry::GetMode() == lhpvr::entry::Mode::Active && cfg->GetBool("features.vr_enabled") &&
+        cfg->GetBool("vr.d3d9ex")) {
+        // vr.d3d9ex (BUG-001): an Ex object, so CreateDevice can make a D3D9Ex device
+        using CreateEx_t = HRESULT(WINAPI*)(UINT, IDirect3D9Ex**);
+        const auto createEx = reinterpret_cast<CreateEx_t>(lhpvr::SystemD3D9Proc("Direct3DCreate9Ex"));
+        IDirect3D9Ex* d3dEx = nullptr;
+        if (createEx && SUCCEEDED(createEx(sdkVersion, &d3dEx)) && d3dEx) {
+            d3d = d3dEx;
+            g_d3dIsEx = true;
+        } else {
+            LOG_W("vr.d3d9ex: Direct3DCreate9Ex unavailable - classic D3D9");
+        }
+    }
+    if (!d3d) d3d = real(sdkVersion);
+    LOG_I("Direct3DCreate9(sdk=%u) -> %p%s", sdkVersion, d3d, g_d3dIsEx ? " (D3D9Ex object)" : "");
     if (d3d && lhpvr::entry::GetMode() == lhpvr::entry::Mode::Active && !g_realCreateDevice) {
         Hook(VtableSlot(d3d, kD3D9_CreateDevice), reinterpret_cast<void*>(&HookCreateDevice),
              reinterpret_cast<void**>(&g_realCreateDevice), "IDirect3D9::CreateDevice");
