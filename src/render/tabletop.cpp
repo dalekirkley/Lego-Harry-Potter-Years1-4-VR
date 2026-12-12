@@ -305,14 +305,6 @@ void PollAdjustFile() {
 }
 }  // namespace
 
-bool CutawayBase(float& y) {
-    AcquireSRWLockShared(&g_lock);
-    const bool ok = g_active && g_anchorValid;
-    y = g_anchor.y;
-    ReleaseSRWLockShared(&g_lock);
-    return ok;
-}
-
 float SlideSpeed() {
     AcquireSRWLockShared(&g_lock);
     const float v = g_active ? g_speed : 0.0f;

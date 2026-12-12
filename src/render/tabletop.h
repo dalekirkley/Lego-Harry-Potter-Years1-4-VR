@@ -44,10 +44,6 @@ bool Adjust(float heightDeltaM, float turnDeltaDeg, float scaleFactor);
 void ResetAdjust();  // back to the defaults
 void SaveAdjust();   // write the current values into lhpvr.ini
 
-// Height (game units) the dollhouse cutaway is measured from: the followed
-// character's smoothed position. False while the tabletop view is off.
-bool CutawayBase(float& y);
-
 // How fast the model is sliding under the viewer as the table follows the
 // character (room metres per second, smoothed; 0 when the view is off).
 float SlideSpeed();
