@@ -67,6 +67,7 @@ add_library(lhpvr_d3d9 SHARED
   src/render/recon.cpp
   src/render/motion_blur.cpp
   src/render/cutaway.cpp
+  src/render/vignette.cpp
   src/input/cutscene_ff.cpp
   src/render/camera_hook.cpp
   src/render/tabletop.cpp

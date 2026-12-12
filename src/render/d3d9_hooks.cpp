@@ -26,6 +26,7 @@
 #include "input/xinput_hook.h"
 #include "render/camera_hook.h"
 #include "render/cutaway.h"
+#include "render/vignette.h"
 #include "render/motion_blur.h"
 #include "render/recon.h"
 #include "render/tabletop.h"
@@ -150,6 +151,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     }
     const auto cfg = lhpvr::live_config::Get();
     lhpvr::cutaway::OnPresent();        // first: our clip plane must not touch the copies or the marker
+    lhpvr::vignette::OnPresent(dev);    // comfort vignette, before the shot and the eye copy
     lhpvr::frame_grab::OnPresent(dev);  // before the marker: the shot shows the game's own image
     lhpvr::xr_bridge::OnPresent(dev);   // headset copy, also before the marker
     if (cfg->GetBool("features.stage0_marker")) DrawMarker(dev);

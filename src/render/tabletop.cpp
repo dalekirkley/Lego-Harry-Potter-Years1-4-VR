@@ -32,6 +32,7 @@ SRWLOCK g_lock = SRWLOCK_INIT;
 bool g_active = false;
 float g_view[16];  // camera world matrix to use this frame
 float g_tableYaw = 0.0f, g_gameYaw = 0.0f, g_turn = 0.0f;
+float g_speed = 0.0f;  // how fast the model slides under the viewer (room m/s, smoothed)
 bool g_haveYaws = false;
 
 table::Vec3 g_anchor;
@@ -132,6 +133,8 @@ void OnPresent() {
 
     table::Vec3 player;
     const bool havePlayer = want && ReadPlayer(player);
+    const table::Vec3 anchorBefore = g_anchor;
+    const bool anchorWasValid = g_anchorValid;
     if (havePlayer) {
         const float scale = adj.scale;
         const float deadzone = static_cast<float>(cfg->GetFloat("table.follow_deadzone_m")) / scale;
@@ -145,6 +148,23 @@ void OnPresent() {
     }
 
     const bool active = want && g_anchorValid;
+    {
+        // table slide speed in the room (a jump/teleport is a cut, not a slide)
+        float v = 0.0f;
+        if (anchorWasValid && g_anchorValid && dt > 0.0f) {
+            const float d = table::Len(table::Sub(g_anchor, anchorBefore));
+            if (d < kSnapUnits) v = d * adj.scale / dt;
+        }
+        const float k = 1.0f - std::exp(-dt / 0.15f);
+        g_speed += (v - g_speed) * k;
+        static float maxSpeed = 0.0f;
+        static unsigned n = 0;
+        if (g_speed > maxSpeed) maxSpeed = g_speed;
+        if (++n % 600 == 0) {
+            if (maxSpeed > 0.001f) LOG_D("tabletop: fastest table slide in the last 600 frames %.3f m/s", maxSpeed);
+            maxSpeed = 0.0f;
+        }
+    }
     xr_bridge::SetWantStereo(active);
     const xr_bridge::EyeTarget eye = xr_bridge::NextEye();
     const float scale = adj.scale;
@@ -291,6 +311,13 @@ bool CutawayBase(float& y) {
     y = g_anchor.y;
     ReleaseSRWLockShared(&g_lock);
     return ok;
+}
+
+float SlideSpeed() {
+    AcquireSRWLockShared(&g_lock);
+    const float v = g_active ? g_speed : 0.0f;
+    ReleaseSRWLockShared(&g_lock);
+    return v;
 }
 
 }  // namespace lhpvr::tabletop

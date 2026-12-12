@@ -39,7 +39,8 @@
     "table.turn_limit_deg":       { "type": "float", "default": 45.0, "min": 0.0,  "max": 180.0, "section": "Table", "label": "Most the table may be turned either way (degrees)" },
     "table.adjust_in_vr":         { "type": "bool",  "default": true, "section": "Table", "label": "Adjust table height, turn and scale in VR while holding the adjust button" },
     "table.adjust_button":        { "type": "enum",  "default": "left_grip", "values": ["left_grip", "right_grip"], "section": "Table", "label": "Hold this to adjust the table with the sticks" },
-    "comfort.vignette_strength":  { "type": "float", "default": 0.5,  "min": 0.0,  "max": 1.0, "section": "Comfort", "label": "Vignette strength" },
+    "comfort.vignette":           { "type": "bool",  "default": true, "section": "Comfort", "label": "Darken the edges of your view while the table slides faster than Harry runs" },
+    "comfort.vignette_strength":  { "type": "float", "default": 0.5,  "min": 0.0,  "max": 1.0, "section": "Comfort", "label": "Vignette strength (how far the dark edge closes in)" },
     "diagnostics.log_level":      { "type": "enum",  "default": "info", "values": ["error", "warn", "info", "debug"], "section": "Diagnostics", "label": "Log level" }
   }
 }
