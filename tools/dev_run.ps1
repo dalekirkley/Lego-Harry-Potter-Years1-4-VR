@@ -23,6 +23,11 @@ function Write-Ini([double]$scale) {
 }
 
 Get-Process LEGOHarryPotter -ErrorAction SilentlyContinue | Stop-Process
+# Keep the player's own settings (table height/turn/scale live there): park
+# them as lhpvr.ini.player; tools\end_dev.ps1 puts them back.
+if ((Test-Path $ini) -and -not (Select-String -Path $ini -Pattern '^dev\.input_inject = true' -Quiet)) {
+    Copy-Item $ini "$ini.player" -Force
+}
 Start-Sleep 3
 $installOut = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'install.ps1')  # read it all: cutting the pipe short stops the copy
 if ($LASTEXITCODE) { throw "install failed: $installOut" }

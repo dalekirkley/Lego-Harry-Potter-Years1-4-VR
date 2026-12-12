@@ -7,13 +7,13 @@ Gate: hard (Stages 0–4), revisit after Stage 4
 Mode: agentic | Gate: hard | Stage 4 of 10 (Stage 0 passed 2026-12-08, Stages 1–2 passed 2026-12-09, Stage 3 passed 2026-12-12)
 
 ✅ Built and tested   Stage 0: mod loads, safety · Stage 1: tabletop view · Stage 2: stereo 3D, table in front of you · Stage 3: Steam Frame controllers as a gamepad (all buttons), hold A to fast-forward cutscenes, depth of field and motion blur off (PLAYTEST-3/3b/3c)
-🔧 Built, not yet tested   Hand swap, recenter on the controllers, View button (not exercised in PLAYTEST-3c; checked in PLAYTEST-4)
+🔧 Built, not yet tested   Table height/turn/scale in VR (hold left grip) · dollhouse cutaway (roofs and wall tops above Harry hidden) · comfort vignette on fast slides · hand swap, recenter, View (PLAYTEST-4)
 🚧 In progress   Nothing
-⬜ Not started   Stage 4: eye height, small table turn, game scale, comfort, fade walls/roofs hiding Harry · HUD/menus/cutscenes/audio · in-VR settings · packaging
+⬜ Not started   Table grabbing (5T) · wand pointer (6T) · HUD/menus/cutscenes/audio · in-VR settings · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
 ❓ Need from you   Nothing
 🐞 Open bugs   BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8 · BUG-001 (sev-3): 64–69 pairs/s — Stage 9
-▶ Next   You: say "start Stage 4" (eye height, small table turn, game scale, comfort, wall/roof fade).
+▶ Next   You: run PLAYTEST-4 in the headset.
 
 ---
 
@@ -95,14 +95,14 @@ PLAYTEST-3b (2026-12-12): depth of field and menus OK; not passed — landing sm
 PLAYTEST-3 (2026-12-12): smear fix verified; not passed — controllers were mapped confusingly in menus, depth of field blurred, rumble was off in the game. Re-test: PLAYTEST-3b.
 
 ### Stage 4 — Comfort + table controls (seated)
-- [ ] Recenter, seated height offset, table height/distance
-- [ ] **Eye height in VR** (PLAYTEST-3 request): raise/lower the table relative to your eyes with a held button + stick, smooth, saved
-- [ ] **Small table turn** (PLAYTEST-3 request): rotate the table in small steps around its own centre, limited (±45° from where it was placed, setting) so it never swings outside the play boundary; recenter resets it
-- [ ] **Game scale in VR** (PLAYTEST-3 request): make the model bigger/smaller (`table.world_scale`, now 0.1) with a held button + stick, within safe limits, saved
-- [ ] Follow modes: smooth follow / snap-to-room / manual; follow speed
-- [ ] Vignette during fast table moves; fade on level transitions
-- [ ] Respect play boundary; never draw over it
-- [ ] See Harry through walls and roofs: roofs/ceilings cut away above his head, walls between you and him fade (smoothly, never pop); outline fallback (`render.occlusion_fade`, D-008 ladder)
+- [~] Recenter (L3+R3, keeps your height/turn/scale), table placed 0.4 m ahead / 0.45 m below the head (`table.preview_*`)
+- [~] **Eye height in VR**: hold left grip + right stick up/down (`table.height_offset_m`), saved (D-015)
+- [~] **Small table turn**: hold left grip + right stick left/right, model turns in place, ±45° (`table.turn_deg`, `table.turn_limit_deg`), saved
+- [~] **Game scale in VR**: hold left grip + left stick up/down (`table.world_scale`), saved; right stick click resets all three
+- [~] Follow: smooth follow with `table.follow_speed` (0 = table stays put). "Snap to room" mode not built (D-015)
+- [~] Vignette while the table slides faster than Harry runs (`comfort.vignette`, `comfort.vignette_strength`). Level transitions: the game's own fade (D-015)
+- [x] Play boundary: SteamVR draws its own; table within arm's reach (D-015)
+- [~] See Harry through roofs/walls: dollhouse cutaway above his head (`render.occlusion_fade`, `render.cutaway_height`, D-008 rung b). Rungs c/d only if PLAYTEST-4 asks
 Exit: hours-long seated play without discomfort; Harry is never hidden behind a wall or roof for more than a moment.
 
 ### Stage 5T — Table interaction
