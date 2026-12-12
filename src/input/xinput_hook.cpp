@@ -7,6 +7,7 @@
 #include <share.h>
 
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -118,6 +119,68 @@ void WatchSwapCombo(const FearVrInputState& s) {
     }
 }
 
+// Stage 4: hold the adjust button (a grip, table.adjust_button) and the sticks
+// move the table instead of Harry: right stick up/down = table height, right
+// stick left/right = turn the model in place, left stick up/down = game scale,
+// right stick click = reset all three. Saved to lhpvr.ini on release.
+// Not while both triggers are held (that is the hand-swap combo).
+void TableAdjust(FearVrInputState& s) {
+    static std::mutex m;
+    static bool active = false, changed = false, clickWas = false;
+    static LONGLONG last = 0;
+    static DWORD lastTick = 0;
+    const auto cfg = live_config::Get();
+    const int hand = cfg->GetString("table.adjust_button") == "right_grip" ? FEARVR_HAND_RIGHT : FEARVR_HAND_LEFT;
+    const uint32_t handMask = hand == FEARVR_HAND_LEFT ? FEARVR_HAND_MASK_LEFT : FEARVR_HAND_MASK_RIGHT;
+    const bool swapCombo = s.trigger[0] > 0.8f && s.trigger[1] > 0.8f;
+    const bool held = cfg->GetBool("table.adjust_in_vr") && s.squeeze[hand] >= vr_gamepad::kGripOn && !swapCombo;
+    std::lock_guard<std::mutex> lock(m);
+    const LONGLONG now = time_scale::RealQpc();
+    LARGE_INTEGER f;
+    QueryPerformanceFrequency(&f);
+    if (!held) {
+        if (active && changed) tabletop::SaveAdjust();
+        active = changed = false;
+        return;
+    }
+    if (!active) {
+        active = true;
+        changed = false;
+        last = now;
+        clickWas = (s.buttons & FEARVR_IB_RIGHT_STICK) != 0;
+        xr_bridge::Haptic(handMask, 0.25f, 0.03f);
+        LOG_D("xinput_hook: table adjust mode on");
+    }
+    float dt = static_cast<float>(now - last) / static_cast<float>(f.QuadPart);
+    last = now;
+    if (dt < 0.0f || dt > 0.1f) dt = 0.0f;
+    const auto dz = [](float v) { return std::fabs(v) < 0.2f ? 0.0f : (v - (v > 0 ? 0.2f : -0.2f)) / 0.8f; };
+    const float rx = dz(s.turnX), ry = dz(s.turnY), ly = dz(s.moveY);
+    bool hit = false;
+    if (rx != 0.0f || ry != 0.0f || ly != 0.0f) {
+        hit = tabletop::Adjust(ry * 0.25f * dt,            // 25 cm/s
+                               -rx * 30.0f * dt,           // 30 deg/s
+                               std::exp(ly * 0.47f * dt));  // 1.6x per second
+        changed = true;
+    }
+    const bool click = (s.buttons & FEARVR_IB_RIGHT_STICK) != 0;
+    if (click && !clickWas) {
+        tabletop::ResetAdjust();
+        changed = true;
+        xr_bridge::Haptic(FEARVR_HAND_MASK_LEFT | FEARVR_HAND_MASK_RIGHT, 0.5f, 0.15f);
+    }
+    clickWas = click;
+    const DWORD t = time_scale::RealTicks();
+    if (hit && t - lastTick > 300) {
+        xr_bridge::Haptic(handMask, 0.4f, 0.04f);  // a limit: tick
+        lastTick = t;
+    }
+    // the game sees none of this
+    s.moveX = s.moveY = s.turnX = s.turnY = 0.0f;
+    s.squeeze[hand] = 0.0f;
+    s.buttons &= ~(FEARVR_IB_LEFT_STICK | FEARVR_IB_RIGHT_STICK);
+}
+
 // Pad 0 as the game sees it = real gamepad + VR controllers (input.vr_controllers)
 // + developer test scripts (dev.input_inject), merged.
 DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
@@ -134,6 +197,7 @@ DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
     const bool vrOk = cfg->GetBool("input.vr_controllers") && xr_bridge::ReadInput(vr);
     if (vrOk) {
         WatchSwapCombo(vr);
+        TableAdjust(vr);
         // menus/cutscenes (camera pattern below gameplay's): either hand confirms
         const unsigned cams = camera_hook::CamerasLastFrame();
         const bool menu = cfg->GetBool("input.menu_either_hand") && cams != 0 && cams < 15;

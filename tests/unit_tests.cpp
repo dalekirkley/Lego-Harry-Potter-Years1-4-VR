@@ -322,6 +322,17 @@ int main() {
         CHECK(Map(f, true).wButtons == (XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_B));
     }
 
+    {   // Stage 4: saving settings into lhpvr.ini
+        using lhpvr::Config;
+        const std::string ini = "# c\r\ntable.world_scale = 0.1\r\n  table.turn_deg=5\r\ntable.turn_deg_x = 1\r\n";
+        std::string t = Config::SetInIniText(ini, "table.world_scale", "0.2000");
+        CHECK(t == "# c\r\ntable.world_scale = 0.2000\r\n  table.turn_deg=5\r\ntable.turn_deg_x = 1\r\n");
+        t = Config::SetInIniText(t, "table.turn_deg", "-12.5");
+        CHECK(t.find("table.turn_deg = -12.5\r\n") != std::string::npos && t.find("turn_deg_x = 1") != std::string::npos);
+        t = Config::SetInIniText("a = 1", "table.height_offset_m", "0.050");
+        CHECK(t == "a = 1\ntable.height_offset_m = 0.050\n");
+    }
+
     {   // game settings file (pcconfig.txt): depth of field off, vibration on, player's values restorable
         using namespace lhpvr::pcconfig;
         const std::string orig = "FileVersion                 3\r\nVibration                   0\r\nDoFEnabled                  1\r\nDoFEnabledX 7\r\n";

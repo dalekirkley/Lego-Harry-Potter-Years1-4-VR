@@ -34,4 +34,14 @@ void RequestRecenter();
 // For the stick fix: current table heading and the game camera heading.
 bool Headings(float& tableYaw, float& gameYaw);
 
+// Stage 4: the player's table adjustments (table.height_offset_m,
+// table.turn_deg, table.world_scale), changed in VR by holding the adjust
+// button (input side: xinput_hook). Height moves the table up/down in the
+// room, turn spins the model in place around the table centre (limited by
+// table.turn_limit_deg), scale grows/shrinks it around the table centre.
+// Returns true if a limit stopped the change (for a haptic tick).
+bool Adjust(float heightDeltaM, float turnDeltaDeg, float scaleFactor);
+void ResetAdjust();  // back to the defaults
+void SaveAdjust();   // write the current values into lhpvr.ini
+
 }  // namespace lhpvr::tabletop

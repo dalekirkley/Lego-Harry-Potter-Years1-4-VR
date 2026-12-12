@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
+#include <cstdlib>
 #include <string>
 
 #include "core/config.h"
@@ -29,7 +31,7 @@ constexpr float kSnapUnits = 8.0f;  // farther than this = teleport/level change
 SRWLOCK g_lock = SRWLOCK_INIT;
 bool g_active = false;
 float g_view[16];  // camera world matrix to use this frame
-float g_tableYaw = 0.0f, g_gameYaw = 0.0f;
+float g_tableYaw = 0.0f, g_gameYaw = 0.0f, g_turn = 0.0f;
 bool g_haveYaws = false;
 
 table::Vec3 g_anchor;
@@ -45,6 +47,26 @@ float g_lensFov = 0.0f, g_lensHw = 0.0f;
 
 std::atomic<bool> g_recenterAsked{false};
 
+// The player's adjustments (guarded by g_lock). Taken from the settings at
+// start and whenever the settings file changes them; changed in VR by Adjust.
+struct Adj {
+    float heightM = 0.0f, turnDeg = 0.0f, scale = 0.1f;
+};
+Adj g_adj, g_adjSeen;  // current, and the settings values last taken
+bool g_adjInit = false;
+constexpr float kMinScale = 0.03f, kMaxScale = 0.5f, kMaxHeight = 0.5f;
+
+bool Differs(const Adj& a, const Adj& b) {
+    return std::fabs(a.heightM - b.heightM) > 1e-4f || std::fabs(a.turnDeg - b.turnDeg) > 1e-3f ||
+           std::fabs(a.scale - b.scale) > 1e-5f;
+}
+
+float Clamp(float v, float lo, float hi, bool& hit) {
+    if (v < lo) { hit = true; return lo; }
+    if (v > hi) { hit = true; return hi; }
+    return v;
+}
+
 // Recenter: controller combo (RequestRecenter) or the file `lhpvr_recenter`.
 bool RecenterRequested() {
     if (g_recenterAsked.exchange(false)) return true;
@@ -57,6 +79,11 @@ bool RecenterRequested() {
     DeleteFileW(path.c_str());
     return true;
 }
+
+// Developer test of the VR table controls without a headset: the file
+// `lhpvr_adjust` holding "height_m turn_deg scale_factor" (or "reset") applies
+// one adjustment and saves it, exactly as releasing the adjust button does.
+void PollAdjustFile();
 
 bool ReadPlayer(table::Vec3& out) {
     float m[16];
@@ -76,6 +103,7 @@ bool ReadPlayer(table::Vec3& out) {
 }  // namespace
 
 void OnPresent() {
+    PollAdjustFile();
     const auto cfg = live_config::Get();
     const bool want = cfg->GetBool("features.tabletop") && camera_hook::Installed() && entry::KnownBuild();
     float game[16];
@@ -88,10 +116,24 @@ void OnPresent() {
     g_lastTick = now;
     if (dt < 0.0f || dt > 0.25f) dt = 0.25f;
 
+    // settings -> adjustments (at start, and when the file changed them)
+    const Adj fromCfg{static_cast<float>(cfg->GetFloat("table.height_offset_m")),
+                      static_cast<float>(cfg->GetFloat("table.turn_deg")),
+                      static_cast<float>(cfg->GetFloat("table.world_scale"))};
+    AcquireSRWLockExclusive(&g_lock);
+    if (!g_adjInit || Differs(fromCfg, g_adjSeen)) {
+        g_adj = fromCfg;
+        g_adjSeen = fromCfg;
+        g_adjInit = true;
+    }
+    const Adj adj = g_adj;
+    ReleaseSRWLockExclusive(&g_lock);
+    const float turn = adj.turnDeg * 0.01745329f;
+
     table::Vec3 player;
     const bool havePlayer = want && ReadPlayer(player);
     if (havePlayer) {
-        const float scale = static_cast<float>(cfg->GetFloat("table.world_scale"));
+        const float scale = adj.scale;
         const float deadzone = static_cast<float>(cfg->GetFloat("table.follow_deadzone_m")) / scale;
         const bool jumped = table::Follow(g_anchor, g_anchorValid, player, dt,
                                           static_cast<float>(cfg->GetFloat("table.follow_speed")), deadzone, kSnapUnits);
@@ -105,7 +147,7 @@ void OnPresent() {
     const bool active = want && g_anchorValid;
     xr_bridge::SetWantStereo(active);
     const xr_bridge::EyeTarget eye = xr_bridge::NextEye();
-    const float scale = static_cast<float>(cfg->GetFloat("table.world_scale"));
+    const float scale = adj.scale;
     const float d = static_cast<float>(cfg->GetFloat("table.preview_distance_m"));
     const float h = static_cast<float>(cfg->GetFloat("table.preview_height_m"));
     float axes[9];
@@ -126,12 +168,16 @@ void OnPresent() {
         // vr.debug_same_eyes: both eyes from the head centre (no 3D) - diagnostic only
         const float* ep = live_config::Get()->GetBool("vr.debug_same_eyes") ? eye.headPos : eye.pos;
         const table::Vec3 p = table::XrToLh(ep[0], ep[1], ep[2]);
-        table::EyeCamera(g_view, g_anchor, g_tableYaw, scale, g_room, p, axes);
+        table::RoomTable room = g_room;
+        room.center.y += adj.heightM;
+        table::EyeCamera(g_view, g_anchor, g_tableYaw + turn, scale, room, p, axes);
         g_lensValid = table::LensFromFov(eye.fov[0], eye.fov[1], eye.fov[2], eye.fov[3], g_lensFov, g_lensHw);
     } else if (g_active) {
-        table::TableCamera(g_view, g_anchor, g_tableYaw, scale, {0.0f, h, -d}, 0.0f, std::atan2(h, d));
+        const float hh = h - adj.heightM;  // raising the table = viewer closer above it
+        table::TableCamera(g_view, g_anchor, g_tableYaw + turn, scale, {0.0f, hh, -d}, 0.0f, std::atan2(hh, d));
     }
     g_haveYaws = g_active && haveGame;
+    g_turn = turn;
     if (haveGame) g_gameYaw = table::YawOf(game);
     ReleaseSRWLockExclusive(&g_lock);
 }
@@ -174,10 +220,69 @@ bool Lens(float& fovV, float& hOverW) {
 bool Headings(float& tableYaw, float& gameYaw) {
     AcquireSRWLockShared(&g_lock);
     const bool ok = g_haveYaws;
-    tableYaw = g_tableYaw;
+    tableYaw = g_tableYaw + g_turn;  // the player's turn counts: "forward" stays away from them
     gameYaw = g_gameYaw;
     ReleaseSRWLockShared(&g_lock);
     return ok;
 }
+
+bool Adjust(float heightDeltaM, float turnDeltaDeg, float scaleFactor) {
+    const float limit = static_cast<float>(live_config::Get()->GetFloat("table.turn_limit_deg"));
+    bool hit = false;
+    AcquireSRWLockExclusive(&g_lock);
+    if (heightDeltaM != 0.0f) g_adj.heightM = Clamp(g_adj.heightM + heightDeltaM, -kMaxHeight, kMaxHeight, hit);
+    if (turnDeltaDeg != 0.0f) g_adj.turnDeg = Clamp(g_adj.turnDeg + turnDeltaDeg, -limit, limit, hit);
+    if (scaleFactor != 1.0f) g_adj.scale = Clamp(g_adj.scale * scaleFactor, kMinScale, kMaxScale, hit);
+    ReleaseSRWLockExclusive(&g_lock);
+    return hit;
+}
+
+void ResetAdjust() {
+    AcquireSRWLockExclusive(&g_lock);
+    g_adj = Adj{};
+    ReleaseSRWLockExclusive(&g_lock);
+    LOG_I("tabletop: table height, turn and scale reset to defaults");
+}
+
+void SaveAdjust() {
+    AcquireSRWLockExclusive(&g_lock);
+    char h[32], t[32], s[32];
+    snprintf(h, sizeof(h), "%.3f", g_adj.heightM);
+    snprintf(t, sizeof(t), "%.1f", g_adj.turnDeg);
+    snprintf(s, sizeof(s), "%.4f", g_adj.scale);
+    // what the file will say, so its reload is not taken as a new change
+    g_adj = {std::strtof(h, nullptr), std::strtof(t, nullptr), std::strtof(s, nullptr)};
+    g_adjSeen = g_adj;
+    ReleaseSRWLockExclusive(&g_lock);
+    const bool ok = live_config::Save({{"table.height_offset_m", h}, {"table.turn_deg", t}, {"table.world_scale", s}});
+    LOG_I("tabletop: saved table height %s m, turn %s deg, scale %s%s", h, t, s, ok ? "" : " - FAILED to write lhpvr.ini");
+}
+
+namespace {
+void PollAdjustFile() {
+    static DWORD lastPoll = 0;
+    const DWORD now = time_scale::RealTicks();
+    if (now - lastPoll < 250) return;
+    lastPoll = now;
+    const std::wstring path = entry::ModDir() + L"\\lhpvr_adjust";
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, path.c_str(), L"rb") != 0 || !f) return;
+    char buf[128] = {};
+    fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    DeleteFileW(path.c_str());
+    float h = 0, t = 0, s = 1;
+    if (strncmp(buf, "reset", 5) == 0) {
+        ResetAdjust();
+    } else if (sscanf_s(buf, "%f %f %f", &h, &t, &s) == 3) {
+        const bool hit = Adjust(h, t, s);
+        LOG_I("tabletop: test adjust %.3f m, %.1f deg, x%.3f%s", h, t, s, hit ? " (hit a limit)" : "");
+    } else {
+        LOG_W("tabletop: lhpvr_adjust needs \"height_m turn_deg scale_factor\" or \"reset\"");
+        return;
+    }
+    SaveAdjust();
+}
+}  // namespace
 
 }  // namespace lhpvr::tabletop

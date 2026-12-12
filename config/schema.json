@@ -27,12 +27,16 @@
     "render.force_windowed":      { "type": "bool",  "default": false, "section": "Rendering", "label": "Run the game in a window (developer aid; needs game restart)" },
     "core.allow_unknown_exe":     { "type": "bool",  "default": false, "section": "Diagnostics", "label": "Hook game versions the mod doesn't recognise (risky)" },
     "input.dominant_hand":        { "type": "enum",  "default": "left", "values": ["left", "right"], "section": "Input", "label": "Dominant hand" },
-    "table.world_scale":          { "type": "float", "default": 0.1,  "min": 0.02, "max": 1.0, "section": "Table", "label": "World scale (metres per game unit; 0.1 = real LEGO size)" },
+    "table.world_scale":          { "type": "float", "default": 0.1,  "min": 0.02, "max": 1.0, "section": "Table", "label": "Game scale (metres per game unit; bigger = bigger model; set in VR)" },
     "table.follow_speed":         { "type": "float", "default": 0.5,  "min": 0.0,  "max": 1.0, "section": "Table", "label": "Table follow speed (0 = table stays put)" },
     "table.follow_deadzone_m":    { "type": "float", "default": 0.02, "min": 0.0,  "max": 0.2, "section": "Table", "label": "Character can move this far (m) before the table follows" },
     "table.preview_distance_m":   { "type": "float", "default": 0.40, "min": 0.05, "max": 2.0, "section": "Table", "label": "No-headset preview: viewer distance back from the table centre (m)" },
     "table.preview_height_m":     { "type": "float", "default": 0.45, "min": 0.0,  "max": 2.0, "section": "Table", "label": "No-headset preview: viewer height above the table (m)" },
-    "table.height_offset_m":      { "type": "float", "default": 0.0,  "min": -0.5, "max": 0.5, "section": "Table", "label": "Table height" },
+    "table.height_offset_m":      { "type": "float", "default": 0.0,  "min": -0.5, "max": 0.5, "section": "Table", "label": "Table height: raise (+) or lower (-) the table, metres (set in VR by holding the adjust button)" },
+    "table.turn_deg":             { "type": "float", "default": 0.0,  "min": -180.0, "max": 180.0, "section": "Table", "label": "Table turn in degrees (turns the model in place; set in VR)" },
+    "table.turn_limit_deg":       { "type": "float", "default": 45.0, "min": 0.0,  "max": 180.0, "section": "Table", "label": "Most the table may be turned either way (degrees)" },
+    "table.adjust_in_vr":         { "type": "bool",  "default": true, "section": "Table", "label": "Adjust table height, turn and scale in VR while holding the adjust button" },
+    "table.adjust_button":        { "type": "enum",  "default": "left_grip", "values": ["left_grip", "right_grip"], "section": "Table", "label": "Hold this to adjust the table with the sticks" },
     "comfort.vignette_strength":  { "type": "float", "default": 0.5,  "min": 0.0,  "max": 1.0, "section": "Comfort", "label": "Vignette strength" },
     "diagnostics.log_level":      { "type": "enum",  "default": "info", "values": ["error", "warn", "info", "debug"], "section": "Diagnostics", "label": "Log level" }
   }

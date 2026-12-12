@@ -15,6 +15,7 @@ namespace lhpvr::live_config {
 namespace {
 
 std::mutex g_mutex;
+std::mutex g_saveMutex;
 std::shared_ptr<const Config> g_current;
 std::wstring g_path;
 std::atomic<bool> g_stop{false};
@@ -98,6 +99,17 @@ std::shared_ptr<const Config> Get() {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_current) g_current = std::make_shared<const Config>(Config::Defaults(kSchema, kSchemaCount));
     return g_current;
+}
+
+bool Save(const std::vector<std::pair<std::string, std::string>>& values) {
+    std::lock_guard<std::mutex> lock(g_saveMutex);
+    std::string text;
+    if (!ReadFileText(g_path, text)) text = Config::DefaultIniText(kSchema, kSchemaCount);
+    for (const auto& [k, v] : values) text = Config::SetInIniText(text, k, v);
+    std::ofstream f(g_path, std::ios::binary | std::ios::trunc);
+    if (!f) return false;
+    f << text;
+    return static_cast<bool>(f);
 }
 
 void Stop() { g_stop = true; }

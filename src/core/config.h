@@ -24,6 +24,10 @@ public:
                         size_t schemaCount, std::vector<std::string>& warnings);
     static Config Defaults(const SettingDef* schema, size_t schemaCount);
 
+    // Set `key = value` in ini text: replaces the first line for that key
+    // (keeping its comments-free form) or appends a line. Pure, unit-tested.
+    static std::string SetInIniText(const std::string& text, const std::string& key, const std::string& value);
+
     // Text of an ini file holding every setting at its default, with labels.
     static std::string DefaultIniText(const SettingDef* schema, size_t schemaCount);
 
@@ -36,6 +40,9 @@ private:
 namespace live_config {
 void Start(const std::wstring& iniPath);   // loads once, then watches
 std::shared_ptr<const Config> Get();       // current snapshot (never null after Start)
+// Save settings into lhpvr.ini (the watcher then reloads them). Returns false
+// if the file could not be written.
+bool Save(const std::vector<std::pair<std::string, std::string>>& values);
 void Stop();
 }  // namespace live_config
 

@@ -125,6 +125,29 @@ Config Config::Parse(const std::string& text, const SettingDef* schema, size_t n
     return c;
 }
 
+std::string Config::SetInIniText(const std::string& text, const std::string& key, const std::string& value) {
+    size_t line = 0;
+    while (line < text.size()) {
+        size_t end = text.find('\n', line);
+        if (end == std::string::npos) end = text.size();
+        size_t k = line;
+        while (k < end && (text[k] == ' ' || text[k] == '\t')) ++k;
+        if (text.compare(k, key.size(), key) == 0) {
+            size_t a = k + key.size();
+            while (a < end && (text[a] == ' ' || text[a] == '\t')) ++a;
+            if (a < end && text[a] == '=') {
+                size_t lineEnd = end;
+                if (lineEnd > line && text[lineEnd - 1] == '\r') --lineEnd;
+                return text.substr(0, line) + key + " = " + value + text.substr(lineEnd);
+            }
+        }
+        line = end + 1;
+    }
+    std::string out = text;
+    if (!out.empty() && out.back() != '\n') out += "\n";
+    return out + key + " = " + value + "\n";
+}
+
 std::string Config::DefaultIniText(const SettingDef* schema, size_t n) {
     std::ostringstream o;
     o << "# LEGO Harry Potter VR settings. Edit and save - changes apply while the game runs.\n"
