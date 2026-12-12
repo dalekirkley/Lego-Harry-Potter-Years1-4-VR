@@ -51,3 +51,13 @@
 When you're done, tell me "**PLAYTEST-3 done**" plus anything odd. I'll read the logs and back up your save.
 
 **If something goes wrong:** take the headset off and tell me. Any of these features can be switched off on its own in seconds.
+
+## Result — 2026-12-12: not passed (re-test in PLAYTEST-3b)
+User report: smear gone; depth of field blurs the picture; VR controllers "lost after the intro", switched to the gamepad; requests: eye height control, a small amount of play-area rotation (within the boundary), adjustable game scale.
+Findings from the logs:
+- Smear (BUG-002): gone, **verified**.
+- Controllers: SteamVR delivered every button press and the game had input focus the whole session. During the intro the right controller's lower/upper buttons were pressed repeatedly; in the left-handed layout those are X/Y, which menus and cutscenes ignore. The one left-button press did fast-forward. → BUG-004, fixed with menu mode.
+- Rumble: could not happen — the game's own Vibration option was off (`Vibration 0` in pcconfig.txt). → BUG-005, fixed.
+- Depth of field → BUG-003, fixed (`DoFEnabled 0`, frame grabs ~2× sharper).
+- Steps 4–13 were played on the gamepad, so the controller layout, swap, rumble and fast-forward voices still need the headset.
+- Requests filed into Stage 4 (eye height, limited table turn, game scale).

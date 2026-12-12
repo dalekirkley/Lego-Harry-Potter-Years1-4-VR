@@ -19,6 +19,7 @@
 #include "core/table_math.h"
 #include "input/press_script.h"
 #include "input/vr_gamepad.h"
+#include "render/camera_hook.h"
 #include "render/tabletop.h"
 #include "vr/xr_bridge.h"
 
@@ -129,10 +130,27 @@ DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
 
     bool synthetic = false;
     FearVrInputState vr{};
-    if (live_config::Get()->GetBool("input.vr_controllers") && xr_bridge::ReadInput(vr)) {
+    const auto cfg = live_config::Get();
+    const bool vrOk = cfg->GetBool("input.vr_controllers") && xr_bridge::ReadInput(vr);
+    if (vrOk) {
         WatchSwapCombo(vr);
-        pad = vr_gamepad::Merge(pad, vr_gamepad::Map(vr, LeftHanded()));
+        // menus/cutscenes (camera pattern below gameplay's): either hand confirms
+        const unsigned cams = camera_hook::CamerasLastFrame();
+        const bool menu = cfg->GetBool("input.menu_either_hand") && cams != 0 && cams < 15;
+        const XINPUT_GAMEPAD mapped = vr_gamepad::Map(vr, LeftHanded(), menu);
+        pad = vr_gamepad::Merge(pad, mapped);
         if (!g_vrSeen.exchange(true)) LOG_I("xinput_hook: VR controllers active (pad 0 = controllers%s)", realOk ? " + gamepad" : "");
+        static WORD lastVrButtons = 0;
+        const WORD down = static_cast<WORD>(mapped.wButtons & ~lastVrButtons);
+        if (down) LOG_D("xinput_hook: VR buttons down 0x%04X (raw 0x%X, %s layout)", down, vr.buttons, menu ? "menu" : "gameplay");
+        lastVrButtons = mapped.wButtons;
+    }
+    // Log every change between "controllers reaching the game" and not, with the reason.
+    static int lastVrState = -1;
+    if (cfg->GetBool("input.vr_controllers") && g_vrSeen.load() && lastVrState != (vrOk ? 1 : 0)) {
+        if (vrOk && lastVrState == 0) LOG_I("xinput_hook: VR controllers reaching the game again");
+        else LOG_I("xinput_hook: VR controllers not reaching the game (%s)", xr_bridge::InputStatus());
+        lastVrState = vrOk ? 1 : 0;
     }
     // Once controllers were seen (or injection is on) pad 0 stays connected, so a
     // headset losing focus never pops the game's "controller disconnected" prompt.

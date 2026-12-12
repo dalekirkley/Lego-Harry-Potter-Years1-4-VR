@@ -11,6 +11,11 @@
 // Left-handed (input.dominant_hand = left, the default) mirrors every binding
 // once, with fear-vr's MirrorInputHandedness: walk on the right stick, A/B on
 // the left controller.
+//
+// Menu mode (input.menu_either_hand, outside gameplay): the off-hand face
+// buttons also act as A / B instead of X / Y, and either stick navigates as
+// the left stick. PLAYTEST-3 showed the mirrored layout sends a right-hander's
+// habit (right lower button to confirm) to X, which menus ignore.
 #include <windows.h>
 #include <xinput.h>
 
@@ -36,7 +41,7 @@ inline BYTE Trigger(float v) {
     return static_cast<BYTE>(std::lround(v * 255.0f));
 }
 
-inline XINPUT_GAMEPAD Map(FearVrInputState s, bool leftHanded) {
+inline XINPUT_GAMEPAD Map(FearVrInputState s, bool leftHanded, bool menu = false) {
     if (leftHanded) fearvr::MirrorInputHandedness(s);  // now RIGHT = dominant hand
     XINPUT_GAMEPAD p{};
     p.sThumbLX = Axis(s.moveX);
@@ -46,8 +51,8 @@ inline XINPUT_GAMEPAD Map(FearVrInputState s, bool leftHanded) {
     const uint32_t b = s.buttons;
     if (b & FEARVR_IB_RIGHT_PRIMARY) p.wButtons |= XINPUT_GAMEPAD_A;
     if (b & FEARVR_IB_RIGHT_SECONDARY) p.wButtons |= XINPUT_GAMEPAD_B;
-    if (b & FEARVR_IB_LEFT_PRIMARY) p.wButtons |= XINPUT_GAMEPAD_X;
-    if (b & FEARVR_IB_LEFT_SECONDARY) p.wButtons |= XINPUT_GAMEPAD_Y;
+    if (b & FEARVR_IB_LEFT_PRIMARY) p.wButtons |= menu ? XINPUT_GAMEPAD_A : XINPUT_GAMEPAD_X;
+    if (b & FEARVR_IB_LEFT_SECONDARY) p.wButtons |= menu ? XINPUT_GAMEPAD_B : XINPUT_GAMEPAD_Y;
     if (b & (FEARVR_IB_LEFT_MENU | FEARVR_IB_RIGHT_MENU)) p.wButtons |= XINPUT_GAMEPAD_START;
     if (b & FEARVR_IB_LEFT_STICK) p.wButtons |= XINPUT_GAMEPAD_LEFT_THUMB;
     if (b & FEARVR_IB_RIGHT_STICK) p.wButtons |= XINPUT_GAMEPAD_RIGHT_THUMB;
@@ -55,6 +60,11 @@ inline XINPUT_GAMEPAD Map(FearVrInputState s, bool leftHanded) {
     if (s.squeeze[FEARVR_HAND_RIGHT] >= kGripOn) p.wButtons |= XINPUT_GAMEPAD_RIGHT_SHOULDER;
     p.bLeftTrigger = Trigger(s.trigger[FEARVR_HAND_LEFT]);
     p.bRightTrigger = Trigger(s.trigger[FEARVR_HAND_RIGHT]);
+    if (menu) {
+        const auto mag = [](SHORT x, SHORT y) { return static_cast<long>(x) * x + static_cast<long>(y) * y; };
+        if (mag(p.sThumbRX, p.sThumbRY) > mag(p.sThumbLX, p.sThumbLY)) p.sThumbLX = p.sThumbRX, p.sThumbLY = p.sThumbRY;
+        p.sThumbRX = p.sThumbRY = 0;
+    }
     return p;
 }
 

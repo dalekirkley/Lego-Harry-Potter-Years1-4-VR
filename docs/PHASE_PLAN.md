@@ -3,17 +3,17 @@
 Mode: agentic
 Gate: hard (Stages 0–4), revisit after Stage 4
 
-## Status — LEGO Harry Potter 1–4 VR (Tabletop) — 2026-12-09
+## Status — LEGO Harry Potter 1–4 VR (Tabletop) — 2026-12-12
 Mode: agentic | Gate: hard | Stage 3 of 10 (Stage 0 passed 2026-12-08, Stage 1 and Stage 2 passed 2026-12-09)
 
-✅ Built and tested   Stage 0: mod loads, log, live settings, safe mode, version check, uninstall, marker (PLAYTEST-0) · Stage 1: tabletop view (flat preview) — table follows Harry, stick "forward" = away from you (PLAYTEST-1) · Stage 2: stereo 3D in the headset, table placed in front of you, L3+R3 recenter (PLAYTEST-2)
-🔧 Built, not yet tested   Smear fix (BUG-002) · hold A to fast-forward cutscenes · Steam Frame controllers as a gamepad, hand swap, rumble (PLAYTEST-3)
+✅ Built and tested   Stage 0: mod loads, log, live settings, safe mode, version check, uninstall, marker (PLAYTEST-0) · Stage 1: tabletop view (flat preview) (PLAYTEST-1) · Stage 2: stereo 3D in the headset, table placed in front of you, L3+R3 recenter, smear fixed (PLAYTEST-2/3)
+🔧 Built, not yet tested   Depth of field off · either-hand confirm in menus · game vibration on · Steam Frame controllers as gamepad, hand swap, rumble, hold-to-fast-forward on the controllers (PLAYTEST-3b)
 🚧 In progress   Nothing
-⬜ Not started   Frame controls as gamepad (handedness swap) + hold-to-fast-forward cutscenes · table controls/comfort + fade walls/roofs hiding Harry · HUD/menus/cutscenes/audio · in-VR settings · packaging
+⬜ Not started   Stage 4: eye height, small table turn, game scale, comfort, fade walls/roofs hiding Harry · HUD/menus/cutscenes/audio · in-VR settings · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
 ❓ Need from you   Nothing
-🐞 Open bugs   BUG-002 (sev-2): sideways smear — fixed, check in headset · BUG-001 (sev-3): stereo runs 64–69 pairs/s, not a full 72; picture softer than the headset can show — fix planned in Stage 9
-▶ Next   You: run PLAYTEST-3 in the headset.
+🐞 Open bugs   BUG-003/004 (sev-2): depth-of-field blur, controllers ignored in menus — fixed, check in headset · BUG-005 (sev-3): no rumble — fixed · BUG-001 (sev-3): 64–69 pairs/s — Stage 9
+▶ Next   You: run PLAYTEST-3b in the headset.
 
 ---
 
@@ -85,10 +85,16 @@ Gate: PLAYTEST-2 passed 2026-12-09 (all 14 items). Tagged `stage-2-pass`.
 - [~] Haptics: `xr_bridge::Haptic(hands, strength, seconds)`; the game's own gamepad rumble is forwarded to the controllers (heavy motor → off-hand, light → dominant; `input.vr_rumble`). Which events rumble is up to the game. Headset check in PLAYTEST-3
 - [~] Desktop simulator → replaced for Phase 1 (D-012): no-headset tests use button scripts (`lhpvr_press`), the fixed preview head and frame grabs; a head/hand simulator comes with Stage 5T, when hand positions matter
 - [~] Hold a button to fast-forward cutscenes: hold **A** (`cutscene.fast_forward_button`) → game clock ×4 (`cutscene.fast_forward_speed`) only while held and only outside gameplay (fewer than 15 cameras per frame = HUD hidden); flag `cutscene.fast_forward_hold`. Opening cutscene 156 s → 41 s; holding A in gameplay does nothing extra. Built; headset check in PLAYTEST-3
+- [~] Menu mode (BUG-004): outside gameplay the lower button on either controller is A, the upper is B, either stick navigates (`input.menu_either_hand`). Unit-tested
+- [~] Game settings for VR (D-013): depth of field off (`render.no_depth_of_field`, BUG-003, frame grabs ~2× sharper), game Vibration option on (`input.game_vibration`, BUG-005)
 Exit: whole game playable on the controllers, either hand.
+PLAYTEST-3 (2026-12-12): smear fix verified; not passed — controllers were mapped confusingly in menus, depth of field blurred, rumble was off in the game. Re-test: PLAYTEST-3b.
 
 ### Stage 4 — Comfort + table controls (seated)
 - [ ] Recenter, seated height offset, table height/distance
+- [ ] **Eye height in VR** (PLAYTEST-3 request): raise/lower the table relative to your eyes with a held button + stick, smooth, saved
+- [ ] **Small table turn** (PLAYTEST-3 request): rotate the table in small steps around its own centre, limited (±45° from where it was placed, setting) so it never swings outside the play boundary; recenter resets it
+- [ ] **Game scale in VR** (PLAYTEST-3 request): make the model bigger/smaller (`table.world_scale`, now 0.1) with a held button + stick, within safe limits, saved
 - [ ] Follow modes: smooth follow / snap-to-room / manual; follow speed
 - [ ] Vignette during fast table moves; fade on level transitions
 - [ ] Respect play boundary; never draw over it

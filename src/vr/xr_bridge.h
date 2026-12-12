@@ -45,6 +45,7 @@ bool HostConnected();
 
 // Latest controller state from the host (Stage 3). False: no host, headset
 // not focused, or no new sample for 250 ms. Any thread.
+const char* InputStatus();  // why ReadInput last failed (or "ok"), for the log
 bool ReadInput(FearVrInputState& out);
 // Rumble: FEARVR_HAND_MASK_* (physical controllers), strength 0..1, seconds.
 // A newer request replaces an older one.

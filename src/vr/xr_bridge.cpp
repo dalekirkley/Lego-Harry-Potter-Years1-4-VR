@@ -667,8 +667,14 @@ DWORD g_lastSampleTick = 0;
 uint64_t g_hapticId = 0;
 }  // namespace
 
+const char* g_inputStatus = "not read yet";
+const char* InputStatus() { return g_inputStatus; }
+
 bool ReadInput(FearVrInputState& out) {
-    if (!HostReady()) return false;
+    if (!HostReady()) {
+        g_inputStatus = "headset host not connected";
+        return false;
+    }
     FearVrInputState s{};
     bool ok = false;
     for (int tries = 0; tries < 8 && !ok; ++tries) {
@@ -682,7 +688,14 @@ bool ReadInput(FearVrInputState& out) {
         MemoryBarrier();
         ok = Seq(&g_shared->inputSequence) == a;
     }
-    if (!ok || (s.flags & FEARVR_IF_VALID) == 0 || (s.flags & FEARVR_IF_FOCUSED) == 0) return false;
+    if (!ok || (s.flags & FEARVR_IF_VALID) == 0) {
+        g_inputStatus = "no controller data from the host";
+        return false;
+    }
+    if ((s.flags & FEARVR_IF_FOCUSED) == 0) {
+        g_inputStatus = "SteamVR has not given this game input focus (headset off, or SteamVR menu open)";
+        return false;
+    }
     // stale: the host stopped publishing (hung, closed, headset asleep)
     AcquireSRWLockExclusive(&g_inputLock);
     const DWORD now = GetTickCount();
@@ -692,7 +705,11 @@ bool ReadInput(FearVrInputState& out) {
     }
     const bool fresh = now - g_lastSampleTick < 250;
     ReleaseSRWLockExclusive(&g_inputLock);
-    if (!fresh) return false;
+    if (!fresh) {
+        g_inputStatus = "the host stopped sending controller data";
+        return false;
+    }
+    g_inputStatus = "ok";
     out = s;
     return true;
 }

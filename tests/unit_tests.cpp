@@ -14,6 +14,7 @@
 #include "input/press_script.h"
 #include "core/time_scale.h"
 #include "core/table_math.h"
+#include "core/pcconfig.h"
 
 #include <cmath>
 #include <cstring>
@@ -295,6 +296,29 @@ int main() {
         CHECK(RumbleHands(65535, 0, true, amp) == FEARVR_HAND_MASK_RIGHT && close(amp, 1.0f));
         CHECK(RumbleHands(0, 32768, false, amp) == FEARVR_HAND_MASK_RIGHT && amp > 0.49f && amp < 0.51f);
         CHECK(RumbleHands(0, 0, false, amp) == 0);
+        // menu mode (input.menu_either_hand): off-hand face buttons act as A/B, either stick navigates
+        p = Map(s, true, true);
+        CHECK(p.wButtons == (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_RIGHT_SHOULDER));
+        CHECK(p.sThumbLX == 32767 && p.sThumbLY == -16384 && p.sThumbRX == 0 && p.sThumbRY == 0);
+        FearVrInputState t{};
+        t.buttons = FEARVR_IB_LEFT_PRIMARY;  // the left (dominant) lower button stays A
+        CHECK(Map(t, true, true).wButtons == XINPUT_GAMEPAD_A && Map(t, true, false).wButtons == XINPUT_GAMEPAD_A);
+    }
+
+    {   // game settings file (pcconfig.txt): depth of field off, vibration on, player's values restorable
+        using namespace lhpvr::pcconfig;
+        const std::string orig = "FileVersion                 3\r\nVibration                   0\r\nDoFEnabled                  1\r\nDoFEnabledX 7\r\n";
+        std::string t = orig, v;
+        CHECK(Get(t, "DoFEnabled", v) && v == "1");
+        CHECK(!Get(t, "DoF", v));
+        std::map<std::string, std::string> keep;
+        auto ch = Apply(t, {{"DoFEnabled", "0", true}, {"Vibration", "1", true}, {"Missing", "1", true}}, keep);
+        CHECK(ch.size() == 2 && keep.size() == 2 && keep["DoFEnabled"] == "1" && keep["Vibration"] == "0");
+        CHECK(t.find("DoFEnabled                  0\r\n") != std::string::npos && Get(t, "DoFEnabledX", v) && v == "7");
+        CHECK(Apply(t, {{"DoFEnabled", "0", true}}, keep).empty() && keep["DoFEnabled"] == "1");  // second launch: no-op
+        keep = ParseOriginals(FormatOriginals(keep));
+        ch = Apply(t, {{"DoFEnabled", "0", false}, {"Vibration", "1", false}}, keep);  // flags off: restore
+        CHECK(ch.size() == 2 && keep.empty() && t == orig);
     }
 
     std::printf("unit_tests: %d passed, %d failed\n", g_passed, g_failed);

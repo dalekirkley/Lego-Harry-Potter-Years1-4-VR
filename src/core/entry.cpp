@@ -5,6 +5,7 @@
 //   3. Game exe not a known build and core.allow_unknown_exe = false    -> Passthrough
 // Otherwise Active. Passthrough still logs, so we can always see why.
 #include "core/entry.h"
+#include "core/game_settings.h"
 
 #include <MinHook.h>
 
@@ -57,6 +58,7 @@ void Start() {
     LOG_I("game exe: %s", Narrow(exe).c_str());
 
     live_config::Start(g_dir + L"\\lhpvr.ini");
+    game_settings::LogResult();
     const auto cfg = live_config::Get();
 
     const std::string sha = Sha256File(exe);
