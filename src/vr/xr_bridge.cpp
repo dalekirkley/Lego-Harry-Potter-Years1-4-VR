@@ -107,9 +107,11 @@ uint64_t FakeTick() {
 void FakeRequest(FearVrRenderRequest& out) {
     out = {};
     out.frameId = FakeTick();
+    // dev.fake_head_x: move the pretend head sideways (metres), live
+    const float hx = static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_x"));
     for (int e = 0; e < 2; ++e) {
         FearVrEyeView& v = out.eye[e];
-        v.pose.px = e == 0 ? -0.032f : 0.032f;
+        v.pose.px = (e == 0 ? -0.032f : 0.032f) + hx;
         v.pose.py = 1.0f;
         v.pose.qw = 1.0f;
         v.fov.angleLeft = -0.9f, v.fov.angleRight = 0.9f, v.fov.angleUp = 0.9f, v.fov.angleDown = -0.9f;
