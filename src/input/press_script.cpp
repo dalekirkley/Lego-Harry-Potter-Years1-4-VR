@@ -21,6 +21,8 @@ uint32_t ButtonMask(const std::string& n) {
 bool Parse(const std::string& text, std::vector<Step>& out, std::string& error) {
     out.clear();
     std::string tok;
+    // "nogap" anywhere: no release gap after each step (exact recorded timing)
+    const bool gaps = text.find("nogap") == std::string::npos;
     auto flush = [&]() -> bool {
         if (tok.empty()) return true;
         std::string name = tok, dur;
@@ -40,6 +42,7 @@ bool Parse(const std::string& text, std::vector<Step>& out, std::string& error) 
             }
             ms = static_cast<uint32_t>(v);
         }
+        if (name == "nogap") return true;
         if (name == "wait") {
             if (dur.empty()) { error = "wait needs a duration, e.g. wait:1000"; return false; }
             out.push_back({0, ms});
@@ -57,7 +60,7 @@ bool Parse(const std::string& text, std::vector<Step>& out, std::string& error) 
             start = plus + 1;
         }
         out.push_back({mask, ms});
-        out.push_back({0, kGapMs});
+        if (gaps) out.push_back({0, kGapMs});
         return true;
     };
     for (char c : text) {

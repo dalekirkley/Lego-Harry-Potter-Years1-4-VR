@@ -1,0 +1,5 @@
+# Portrait room route (PLAYTEST-4p, user's own input log). Load Slot 1, press A on the autosave notice,
+# drop part 1 when 'the player has control'; after the short cutscene (back to play) drop part 2;
+# then press A on 'Continue Story'. Use with dev.fake_headset, play.return_to_area = false.
+part1: 
+part2: 
