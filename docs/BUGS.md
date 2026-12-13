@@ -15,13 +15,13 @@ Verified:
 ```
 
 ### BUG-011 — Ghosting in cutscenes on the flat screen
-Severity: sev-3  Stage: 4  Status: fix built (second try), verify PLAYTEST-4i  Reported: 2026-12-12 (user, PLAYTEST-4g)
+Severity: sev-3  Stage: 4  Status: fix built (second try); not mentioned in PLAYTEST-4i, re-check in PLAYTEST-4j  Reported: 2026-12-12 (user, PLAYTEST-4g)
 Actual: "the cutscene that plays after you load the save has frame ghosting". Cause: `render.no_motion_blur` only acted while the table view was active; on the cutscene screen (D-019) the game's own motion blur came back. Fix: it now acts whenever the headset host is connected. Verify: PLAYTEST-4h step 2.
 
 PLAYTEST-4h: the motion-blur change did nothing (0 replacements logged) and the user saw the intro ghost too; undone. Frame grabs of the cutscene on the monitor are sharp, so the ghosting is timing: the game's animation steps did not match the headset's even 72 Hz. Fix 2: `vr.even_frame_clock` also runs on the flat screen (D-020).
 
 ### BUG-010 — Game crashes in the second scene after the chest blocks the door
-Severity: sev-1  Stage: 4  Status: fixed on Claude's PC (5/5 clean replays), verify PLAYTEST-4i  Reported: 2026-12-12 (user, PLAYTEST-4b)
+Severity: sev-1  Stage: 4  Status: closed (no crash in PLAYTEST-4i, 2026-12-13)  Reported: 2026-12-12 (user, PLAYTEST-4b)
 Repro: Year 1, The Magic Begins: after the chest blocks the door, the next area. Crashed twice in the same spot (16:28:59 and 16:38:20).
 Actual: the game closes. Windows: APPCRASH c0000005, faulting module unknown, i.e. the game jumped to an address that is not code (0xC3054956), the signature of calling through a broken or freed object.
 Evidence: lhpvr-logs\game-20261212-162854.log and game-20261212-163811.log. Both times: ~6-10 s after a 0.3 s "game has control" moment at the loading pattern (16 views/10 cameras), steady frames until the end, no WARN/ERROR, no Reset, no ex_pools failure. The Windows crash report folder is admin-only. Memory use is the same with `vr.d3d9ex` on and off (~950 MB address space), so not out-of-memory. Could not reach the scene with injected input.

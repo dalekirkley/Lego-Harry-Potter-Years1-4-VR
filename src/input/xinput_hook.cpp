@@ -227,7 +227,7 @@ DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
         // menus/cutscenes (camera pattern below gameplay's): either hand confirms
         const unsigned cams = camera_hook::CamerasLastFrame();
         const bool menu = cfg->GetBool("input.menu_either_hand") && cams != 0 && cams < 15;
-        const XINPUT_GAMEPAD mapped = vr_gamepad::Map(vr, LeftHanded(), menu);
+        const XINPUT_GAMEPAD mapped = vr_gamepad::Map(vr, LeftHanded(), menu, cfg->GetBool("input.left_stick_walks"));
         pad = vr_gamepad::Merge(pad, mapped);
         if (!g_vrSeen.exchange(true)) LOG_I("xinput_hook: VR controllers active (pad 0 = controllers%s)", realOk ? " + gamepad" : "");
         static WORD lastVrButtons = 0;

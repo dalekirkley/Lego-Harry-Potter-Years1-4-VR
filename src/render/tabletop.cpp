@@ -17,6 +17,7 @@
 #include "core/view_align.h"
 #include "diagnostics/log.h"
 #include "render/camera_hook.h"
+#include "input/xinput_hook.h"
 #include "render/view_math.h"
 #include "vr/xr_bridge.h"
 
@@ -42,6 +43,7 @@ LARGE_INTEGER g_lastTick{};
 
 // Headset: where the table sits in the room, and the lens for the next eye.
 table::RoomTable g_room;
+table::RoomTable g_headRef;  // play.view = game_camera: the head pose that sits at the game camera
 bool g_roomValid = false;
 uint32_t g_roomGeneration = 0;
 bool g_lensValid = false;
@@ -165,8 +167,9 @@ void OnPresent() {
                                           static_cast<float>(cfg->GetFloat("table.follow_speed")), deadzone, kSnapUnits);
         if (jumped && haveGame) {
             g_tableYaw = table::YawOf(game);
-            LOG_I("tabletop: table placed at (%.2f %.2f %.2f), heading %.0f deg", g_anchor.x, g_anchor.y, g_anchor.z,
-                  g_tableYaw * 57.29578f);
+            LOG_I("tabletop: table placed at (%.2f %.2f %.2f), heading %.0f deg, game camera %.2f units from the player (%.2f up)",
+                  g_anchor.x, g_anchor.y, g_anchor.z, g_tableYaw * 57.29578f,
+                  table::Len(table::Sub({game[12], game[13], game[14]}, player)), game[13] - player.y);
         }
         g_jumpedSinceAlign |= jumped;
     }
@@ -191,11 +194,29 @@ void OnPresent() {
 
     // table.cutscene_screen: story cutscenes play on the flat 16:9 screen with
     // the game's own camera (like the menus); the table comes back after
-    const bool screen = want && cfg->GetBool("table.cutscene_screen") && camera_hook::InCutscene();
+    // table.event_screen: also in-level scripted events and the pause menu (the
+    // game holds control: camera pattern below gameplay's). Brief dips (doors,
+    // area loads, ~0.5 s) don't count: control must stay with the game 0.8 s,
+    // or Start was just pressed (pause opens at once).
+    static float s_heldS = 0.0f;
+    static DWORD s_startTick = 0;
+    static bool s_startWas = false;
+    const bool startNow = (xinput_hook::Buttons() & 0x0010) != 0;  // XINPUT_GAMEPAD_START
+    if (startNow && !s_startWas) s_startTick = time_scale::RealTicks();
+    s_startWas = startNow;
+    const bool gameHolds = want && camera_hook::NonInteractive();
+    s_heldS = gameHolds ? s_heldS + dt : 0.0f;
+    const bool startRecent = time_scale::RealTicks() - s_startTick < 1500;
+    const bool event = cfg->GetBool("table.event_screen") && gameHolds && (s_heldS >= 0.8f || startRecent);
+    const bool story = camera_hook::InCutscene();
+    const bool screen = want && cfg->GetBool("table.cutscene_screen") && (story || event);
     static bool s_screen = false;
     if (screen != s_screen) {
         s_screen = screen;
-        LOG_I("tabletop: %s", screen ? "cutscene - shown on the flat 16:9 screen" : "cutscene over - back to the table");
+        LOG_I("tabletop: %s", screen ? (story ? "cutscene - shown on the flat 16:9 screen"
+                                              : (startRecent ? "pause menu - shown on the flat 16:9 screen"
+                                                             : "game event (no control) - shown on the flat 16:9 screen"))
+                                     : "cutscene over - back to play");
     }
     const bool active = want && g_anchorValid && !screen;
     {
@@ -225,12 +246,15 @@ void OnPresent() {
     if (eye.valid && eye.stereo && (!g_roomValid || eye.recenterGeneration != g_roomGeneration || RecenterRequested())) {
         const table::Vec3 head = table::XrToLh(eye.headPos[0], eye.headPos[1], eye.headPos[2]);
         g_room = table::PlaceTable(head, axes, d, h);
+        g_headRef.center = head;
+        g_headRef.yaw = g_room.yaw;
         g_roomValid = true;
         g_roomGeneration = eye.recenterGeneration;
         LOG_I("tabletop: table placed in the room at (%.2f %.2f %.2f) m, heading %.0f deg (head at %.2f %.2f %.2f)",
               g_room.center.x, g_room.center.y, g_room.center.z, g_room.yaw * 57.29578f, head.x, head.y, head.z);
     }
 
+    const bool gameView = cfg->GetString("play.view") == "game_camera";
     AcquireSRWLockExclusive(&g_lock);
     g_active = active;
     g_lensValid = false;
@@ -238,10 +262,19 @@ void OnPresent() {
         // vr.debug_same_eyes: both eyes from the head centre (no 3D) - diagnostic only
         const float* ep = live_config::Get()->GetBool("vr.debug_same_eyes") ? eye.headPos : eye.pos;
         const table::Vec3 p = table::XrToLh(ep[0], ep[1], ep[2]);
-        table::RoomTable room = g_room;
-        room.center.y += adj.heightM;
-        table::EyeCamera(g_view, g_anchor, g_tableYaw + turn, scale, room, p, axes);
+        if (gameView && haveGame) {
+            // play.view = game_camera: your head sits where the game camera is,
+            // facing its heading; the horizon stays level (head pitch only)
+            table::EyeCamera(g_view, {game[12], game[13], game[14]}, table::YawOf(game),
+                             static_cast<float>(cfg->GetFloat("play.world_scale")), g_headRef, p, axes);
+        } else {
+            table::RoomTable room = g_room;
+            room.center.y += adj.heightM;
+            table::EyeCamera(g_view, g_anchor, g_tableYaw + turn, scale, room, p, axes);
+        }
         g_lensValid = table::LensFromFov(eye.fov[0], eye.fov[1], eye.fov[2], eye.fov[3], g_lensFov, g_lensHw);
+    } else if (g_active && gameView && haveGame) {
+        memcpy(g_view, game, sizeof(g_view));  // flat preview: the game's own view
     } else if (g_active) {
         const float hh = h - adj.heightM;  // raising the table = viewer closer above it
         table::TableCamera(g_view, g_anchor, g_tableYaw + turn, scale, {0.0f, hh, -d}, 0.0f, std::atan2(hh, d));

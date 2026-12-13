@@ -19,3 +19,6 @@
 | 5 | Look closely at edges and small details (bricks, railings, text) | Much sharper than before, edges less jagged | |
 
 Then tell me "done" and anything that looked off.
+
+## Result (2026-12-13)
+User: "done, no crash, much sharper". Items 3 and 5 pass; ghosting (1, 2) not mentioned, re-checked in PLAYTEST-4j. Follow-up requests: see your view from the game camera while playing (option C), cinema screen for in-level events and the pause menu, left stick walks (D-022).

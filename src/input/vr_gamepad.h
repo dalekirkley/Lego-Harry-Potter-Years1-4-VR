@@ -48,21 +48,24 @@ inline BYTE Trigger(float v) {
 // sticks, triggers, grips, bumpers and stick clicks swap sides (walk with the
 // right stick) and the left d-pad becomes a second A/B/X/Y diamond
 // (down = A, right = B, left = X, up = Y) under the free left thumb.
-inline XINPUT_GAMEPAD MapFrame(const FearVrInputState& s, bool leftHanded) {
+// input.left_stick_walks: the left controller's stick always walks (the
+// sticks never swap sides, whatever the dominant hand).
+inline XINPUT_GAMEPAD MapFrame(const FearVrInputState& s, bool leftHanded, bool leftWalks = false) {
     XINPUT_GAMEPAD p{};
+    const bool swapSticks = leftHanded && !leftWalks;
     const uint32_t b = s.buttons;
     const int L = leftHanded ? FEARVR_HAND_RIGHT : FEARVR_HAND_LEFT;  // hand feeding the gamepad's left side
     const int R = leftHanded ? FEARVR_HAND_LEFT : FEARVR_HAND_RIGHT;
-    p.sThumbLX = Axis(leftHanded ? s.turnX : s.moveX);
-    p.sThumbLY = Axis(leftHanded ? s.turnY : s.moveY);
-    p.sThumbRX = Axis(leftHanded ? s.moveX : s.turnX);
-    p.sThumbRY = Axis(leftHanded ? s.moveY : s.turnY);
+    p.sThumbLX = Axis(swapSticks ? s.turnX : s.moveX);
+    p.sThumbLY = Axis(swapSticks ? s.turnY : s.moveY);
+    p.sThumbRX = Axis(swapSticks ? s.moveX : s.turnX);
+    p.sThumbRY = Axis(swapSticks ? s.moveY : s.turnY);
     p.bLeftTrigger = Trigger(s.trigger[L]);
     p.bRightTrigger = Trigger(s.trigger[R]);
     const uint32_t bumperL = leftHanded ? FEARVR_IB_RIGHT_BUMPER : FEARVR_IB_LEFT_BUMPER;
     const uint32_t bumperR = leftHanded ? FEARVR_IB_LEFT_BUMPER : FEARVR_IB_RIGHT_BUMPER;
-    const uint32_t stickL = leftHanded ? FEARVR_IB_RIGHT_STICK : FEARVR_IB_LEFT_STICK;
-    const uint32_t stickR = leftHanded ? FEARVR_IB_LEFT_STICK : FEARVR_IB_RIGHT_STICK;
+    const uint32_t stickL = swapSticks ? FEARVR_IB_RIGHT_STICK : FEARVR_IB_LEFT_STICK;
+    const uint32_t stickR = swapSticks ? FEARVR_IB_LEFT_STICK : FEARVR_IB_RIGHT_STICK;
     if (s.squeeze[L] >= kGripOn || (b & bumperL)) p.wButtons |= XINPUT_GAMEPAD_LEFT_SHOULDER;
     if (s.squeeze[R] >= kGripOn || (b & bumperR)) p.wButtons |= XINPUT_GAMEPAD_RIGHT_SHOULDER;
     if (b & stickL) p.wButtons |= XINPUT_GAMEPAD_LEFT_THUMB;
@@ -84,9 +87,13 @@ inline XINPUT_GAMEPAD MapFrame(const FearVrInputState& s, bool leftHanded) {
     return p;
 }
 
-inline XINPUT_GAMEPAD Map(FearVrInputState s, bool leftHanded, bool menu = false) {
-    if (s.flags & FEARVR_IF_FRAME_PROFILE) return MapFrame(s, leftHanded);  // labelled buttons: no menu mode needed
-    if (leftHanded) fearvr::MirrorInputHandedness(s);  // now RIGHT = dominant hand
+inline XINPUT_GAMEPAD Map(FearVrInputState s, bool leftHanded, bool menu = false, bool leftWalks = false) {
+    if (s.flags & FEARVR_IF_FRAME_PROFILE) return MapFrame(s, leftHanded, leftWalks);  // labelled buttons: no menu mode needed
+    if (leftHanded) {
+        const float mx = s.moveX, my = s.moveY, tx = s.turnX, ty = s.turnY;
+        fearvr::MirrorInputHandedness(s);  // now RIGHT = dominant hand
+        if (leftWalks) s.moveX = mx, s.moveY = my, s.turnX = tx, s.turnY = ty;  // sticks stay put
+    }
     XINPUT_GAMEPAD p{};
     p.sThumbLX = Axis(s.moveX);
     p.sThumbLY = Axis(s.moveY);

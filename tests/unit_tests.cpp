@@ -320,6 +320,13 @@ int main() {
         CHECK(p.wButtons == (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_START | XINPUT_GAMEPAD_BACK |
                              XINPUT_GAMEPAD_RIGHT_SHOULDER));
         CHECK(p.sThumbLY == 32767 && p.sThumbRX == 32767 && p.bRightTrigger == 255 && p.bLeftTrigger == 0);
+        p = Map(f, true, true, true);  // input.left_stick_walks: left-handed, but the left stick still walks
+        CHECK(p.sThumbLX == 32767 && p.sThumbRY == 32767 && p.bRightTrigger == 255);
+        FearVrInputState g = f;
+        g.flags = FEARVR_IF_VALID | FEARVR_IF_FOCUSED;  // generic controllers too
+        g.buttons = 0;
+        p = Map(g, true, false, true);
+        CHECK(p.sThumbLX == 32767 && p.sThumbRY == 32767);
         f.buttons = FEARVR_IB_LEFT_DPAD_LEFT | FEARVR_IB_LEFT_DPAD_UP | FEARVR_IB_LEFT_DPAD_RIGHT;
         CHECK(Map(f, true).wButtons == (XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_B));
     }
