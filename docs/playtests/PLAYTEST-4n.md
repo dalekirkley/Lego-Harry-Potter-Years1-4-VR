@@ -18,3 +18,7 @@
 | 5 | Play on for a few minutes | Nothing else in the room looks frozen or wrong | |
 
 Then tell me "done" and how the portraits look.
+
+## Result (2026-12-13)
+User: "I forced the game exit, the animated portraits are still reacting to VR headset movement." New: magic selection icon depth (BUG-018); fade to black with "Return To Play Area" when the head leaves the play area (D-025); rename the app from F.E.A.R VR (D-025).
+

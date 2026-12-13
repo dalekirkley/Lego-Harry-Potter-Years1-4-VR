@@ -1,5 +1,7 @@
 #include "input/xinput_hook.h"
 
+#include "diagnostics/frame_grab.h"
+
 #include <windows.h>
 #include <xinput.h>
 
@@ -183,6 +185,17 @@ void TableAdjust(FearVrInputState& s) {
         xr_bridge::Haptic(FEARVR_HAND_MASK_LEFT | FEARVR_HAND_MASK_RIGHT, 0.5f, 0.15f);
     }
     clickWas = click;
+    // left stick click while holding the grip: snapshot for Claude (both eye
+    // pictures + every camera of that moment, in lhpvr-logs)
+    static bool leftWas = false;
+    const bool leftClick = (s.buttons & FEARVR_IB_LEFT_STICK) != 0;
+    if (leftClick && !leftWas) {
+        const int n = frame_grab::Snapshot();
+        camera_hook::Snapshot();
+        LOG_I("SNAPSHOT %02d taken by the player (cameras in the camdump/camtrace lines below)", n);
+        xr_bridge::Haptic(FEARVR_HAND_MASK_LEFT | FEARVR_HAND_MASK_RIGHT, 0.8f, 0.08f);
+    }
+    leftWas = leftClick;
     const DWORD t = time_scale::RealTicks();
     if (hit && t - lastTick > 300) {
         xr_bridge::Haptic(handMask, 0.4f, 0.04f);  // a limit: tick

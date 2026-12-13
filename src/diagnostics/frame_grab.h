@@ -9,6 +9,10 @@ namespace lhpvr::frame_grab {
 
 void OnPresent(IDirect3DDevice9* device);  // call before the real Present
 
+// Snapshot button (hold the adjust grip, click the left stick): the next two
+// pictures (= both eyes) go to lhpvr-logs\snap-NN-eye1/2.bmp. Returns NN.
+int Snapshot();
+
 // Writes a BGRA/BGRX surface (rows `pitch` bytes apart) as a top-down BMP.
 bool WriteBmp(const wchar_t* path, const void* pixels, int width, int height, int pitch);
 

@@ -160,6 +160,8 @@ float g_mainThisFrame[16], g_mainLast[16];
 bool g_haveMainThisFrame = false, g_haveMainLast = false;
 const float* g_firstSane = nullptr;
 bool g_traceDue = false;
+bool g_snapTraceOn = false;  // a snapshot asked for the trace
+std::atomic<bool> g_snapTrace{false};
 // render.portraits_freeze (PLAYTEST-4m: "The portrait camera should NEVER move,
 // regardless of what the player is looking at or doing"): every camera other
 // than the main view (and helpers aimed exactly like it) is held at the first
@@ -285,10 +287,10 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
             }
         }
     }
-    if (!follows && !local && sane && g_traceDue && live_config::Get()->GetBool("camera.debug_trace_others")) {
+    if (g_traceDue && (g_snapTraceOn || live_config::Get()->GetBool("camera.debug_trace_others")) && sane) {
         const float* m = g_mainThisFrame;
-        LOG_I("camtrace: %p at %.3f %.3f %.3f fwd %.3f %.3f %.3f fov %.3f hw %.3f | main %p at %.3f %.3f %.3f fwd %.3f %.3f %.3f fov %.3f",
-              cameraWorld, cameraWorld[12], cameraWorld[13], cameraWorld[14], cameraWorld[8], cameraWorld[9], cameraWorld[10],
+        LOG_I("camtrace: %s%p at %.3f %.3f %.3f fwd %.3f %.3f %.3f fov %.3f hw %.3f | main %p at %.3f %.3f %.3f fwd %.3f %.3f %.3f fov %.3f",
+              local ? "HUD " : (follows ? "eye " : "game "), cameraWorld, cameraWorld[12], cameraWorld[13], cameraWorld[14], cameraWorld[8], cameraWorld[9], cameraWorld[10],
               cameraWorld[kFovIdx], cameraWorld[kInvAspectIdx], g_mainPtr, m[12], m[13], m[14], m[8], m[9], m[10], m[kFovIdx]);
     }
     if (follows) {
@@ -319,6 +321,11 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
 }
 
 }  // namespace
+
+void Snapshot() {
+    g_dumpArmed = true;
+    g_snapTrace = true;
+}
 
 bool Install() {
     if (g_installed) return true;
@@ -462,7 +469,9 @@ void OnPresent() {
         static int traceLeft = 0;
         const DWORD nowT = GetTickCount();
         if (nowT - lastTrace >= 2000) lastTrace = nowT, traceLeft = 4;  // 4 frames in a row (both eyes, twice)
+        if (g_snapTrace.exchange(false)) traceLeft = 6, g_snapTraceOn = true;  // snapshot: trace these frames whatever the setting
         g_traceDue = traceLeft-- > 0;
+        if (traceLeft <= 0) g_snapTraceOn = false;
         ReleaseSRWLockExclusive(&g_mainLock);
     }
     g_callsLast = g_calls.exchange(0);

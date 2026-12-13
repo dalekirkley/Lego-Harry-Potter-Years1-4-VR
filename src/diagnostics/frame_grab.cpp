@@ -1,3 +1,8 @@
+#include <atomic>
+#include <cstdio>
+#include <cstring>
+
+#include "render/camera_hook.h"
 #include "diagnostics/frame_grab.h"
 
 #include <windows.h>
@@ -68,15 +73,59 @@ bool Grab(IDirect3DDevice9* device, const std::wstring& out) {
 
 }  // namespace
 
+std::atomic<int> g_snapNo{0};
+std::atomic<bool> g_snapWanted{false};
+int g_snapEye = 0;
+int g_snapNoNow = 0;
+int g_snapStamp = 0;  // HHMMSS when the session's first snapshot was taken (names never repeat across sessions)
+
 void OnPresent(IDirect3DDevice9* device) {
+    if (g_snapEye > 0) {  // snapshot: this picture and the next = both eyes
+        wchar_t name[64];
+        swprintf_s(name, L"\\lhpvr-logs\\snap-%06d-%02d-eye%d.bmp", g_snapStamp, g_snapNoNow, 3 - g_snapEye);
+        Grab(device, entry::ModDir() + name);
+        --g_snapEye;
+        return;
+    }
+    if (g_snapWanted.exchange(false)) {
+        g_snapNoNow = ++g_snapNo;
+        SYSTEMTIME st;
+        GetLocalTime(&st);
+        g_snapStamp = st.wHour * 10000 + st.wMinute * 100 + st.wSecond;
+        g_snapEye = 2;
+        LOG_I("SNAPSHOT %02d pictures: lhpvr-logs\\snap-%06d-%02d-eye1/2.bmp", g_snapNoNow, g_snapStamp, g_snapNoNow);
+    }
+    // "pair" in the trigger file: this picture and the next one (in the
+    // headset the eyes alternate, so that is one of each eye)
+    static int pairLeft = 0;
+    if (pairLeft > 0) {
+        --pairLeft;
+        Grab(device, entry::ModDir() + L"\\lhpvr_shot2.bmp");
+        return;
+    }
     static DWORD lastPoll = 0;
     const DWORD now = GetTickCount();
     if (now - lastPoll < 250) return;
     lastPoll = now;
     const std::wstring trigger = entry::ModDir() + L"\\lhpvr_shot";
     if (GetFileAttributesW(trigger.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    char what[16] = {};
+    if (FILE* f = _wfopen(trigger.c_str(), L"rb")) {
+        fread(what, 1, sizeof(what) - 1, f);
+        fclose(f);
+    }
     DeleteFileW(trigger.c_str());
     Grab(device, entry::ModDir() + L"\\lhpvr_shot.bmp");
+    if (strncmp(what, "pair", 4) == 0) pairLeft = 1;
+    if (strncmp(what, "snap", 4) == 0) {  // the player's snapshot button, for tests
+        LOG_I("SNAPSHOT %02d taken by a test file", Snapshot());
+        camera_hook::Snapshot();
+    }
+}
+
+int Snapshot() {
+    g_snapWanted = true;
+    return g_snapNo.load() + 1;
 }
 
 }  // namespace lhpvr::frame_grab

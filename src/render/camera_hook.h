@@ -8,7 +8,10 @@
 // viewProj = view * proj from our matrix, so rendering and culling follow us.
 namespace lhpvr::camera_hook {
 
-bool Install();       // verifies the code signature first; false = not hooked (logged)
+bool Install();
+// Snapshot button: list every camera of the next frame (camdump) and trace
+// the next few frames, whatever the settings.
+void Snapshot();       // verifies the code signature first; false = not hooked (logged)
 bool Installed();
 bool GameLens(float& fovV, float& hOverW);  // the game's own lens (vertical FOV, height/width), before the headset's
 unsigned CallsLastFrame();

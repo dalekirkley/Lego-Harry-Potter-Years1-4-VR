@@ -170,3 +170,11 @@ Date: 2026-12-13. User after PLAYTEST-4l: "Make it adjustable, and show the valu
 - Test hook: `lhpvr_adjust` file "fade <factor> <edge delta>".
 - 2026-12-13, PLAYTEST-4m: the user picked WINDOW 2.5, EDGE 1.0; these are now the defaults (and what the stick click resets to).
 
+### D-025 — "Return To Play Area", app name, snapshot button
+Date: 2026-12-13. User after PLAYTEST-4n.
+- `play.return_to_area` (on): when the head moves more than `play.area_radius_m` (0.35 m) sideways/forwards or `play.area_height_m` (0.30 m) up/down from where you recentred, the headset picture fades to black over the next 10 cm and shows "Return To Play Area", fixed ahead of you (same in both eyes, so it sits far away). Drawn by the host (patch 0004).
+- Font: the user asked for the game's font. It lives packed inside GAME*.DAT; no loose font file exists, and reading it needs an unpacker for TT Games' archive format (a tool to install - asked first). Until then the host uses Palatino Linotype bold in the game's menu-blue with a dark outline.
+- App name: the OpenXR application (what SteamVR shows) and its controller action set are now "LEGO Harry Potter: Years 1-4" (was "F.E.A.R. VR"); engine name lhpvr-host.
+- Host patches now reset + reapply in order when the patch set changes (0003 and 0004 touch the same lines; cmake/fearvr_patches.cmake).
+- Snapshot button: hold the adjust grip, click the left stick -> both eye pictures (lhpvr-logs\snap-*.bmp) and every camera of that moment in the log. For BUG-015 and BUG-018, which can't be reached from the save on Claude's PC.
+

@@ -928,7 +928,7 @@ EyeTarget NextEye() {
 void SetWantStereo(bool want) { g_wantStereo = want; }
 
 void SetEyeFade(int eye, bool on, const float q[4], float gameTanX, float gameTanY, float width, float eyeTanX,
-                float eyeTanY, float window) {
+                float eyeTanY, float window, float away) {
     if (eye < 0 || eye >= FEARVR_EYE_COUNT) return;
     FearVrGameCameraSample f{};
     if (on) {
@@ -938,6 +938,7 @@ void SetEyeFade(int eye, bool on, const float q[4], float gameTanX, float gameTa
         memcpy(&f.reserved0[0], &eyeTanX, sizeof(float));
         memcpy(&f.reserved0[1], &eyeTanY, sizeof(float));
         memcpy(&f.frameId, &window, sizeof(float));  // host patch 0003: window size
+        memcpy(reinterpret_cast<char*>(&f.frameId) + 4, &away, sizeof(float));  // host patch 0004: outside the play area
     }
     AcquireSRWLockExclusive(&g_fadeLock);
     g_fade[eye] = f;

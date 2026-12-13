@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <atomic>
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -284,8 +285,26 @@ void OnPresent() {
                              static_cast<float>(cfg->GetFloat("play.world_scale")), g_headRef, p, axes);
             // play.outside_view_fade: the host darkens what the game camera
             // doesn't show (walls/rooms the game never built for its view)
+            // play.return_to_area: head moved too far from where you recentred
+            // -> the host fades to black and shows "Return To Play Area"
+            float away = 0.0f;
+            if (cfg->GetBool("play.return_to_area")) {
+                const table::Vec3 hp = table::XrToLh(eye.headPos[0], eye.headPos[1], eye.headPos[2]);
+                const float dx = hp.x - g_headRef.center.x, dz = hp.z - g_headRef.center.z, dy = hp.y - g_headRef.center.y;
+                const float r = static_cast<float>(cfg->GetFloat("play.area_radius_m"));
+                const float hgt = static_cast<float>(cfg->GetFloat("play.area_height_m"));
+                const float beyond = std::max(std::sqrt(dx * dx + dz * dz) - r, std::fabs(dy) - hgt);
+                away = std::min(1.0f, std::max(0.0f, beyond / 0.10f));  // fully black 10 cm past the edge
+                static bool wasAway = false;
+                if ((away >= 1.0f) != wasAway) {
+                    wasAway = away >= 1.0f;
+                    LOG_I("tabletop: head %s the play area (%.2f m sideways, %.2f m up/down from where you recentred)",
+                          wasAway ? "left" : "back in", std::sqrt(dx * dx + dz * dz), dy);
+                }
+            }
             float gfov = 0.0f, ghw = 0.0f;
-            if (cfg->GetBool("play.outside_view_fade") && camera_hook::GameLens(gfov, ghw) && ghw > 0.05f) {
+            const bool windowFade = cfg->GetBool("play.outside_view_fade");
+            if ((windowFade || away > 0.0f) && camera_hook::GameLens(gfov, ghw) && ghw > 0.05f) {
                 float q[4];
                 table::RelativeQuat(g_view, game, q);
                 const float gty = std::tan(0.5f * gfov);
@@ -300,7 +319,7 @@ void OnPresent() {
                 xr_bridge::SetEyeFade(eye.eye, true, q, gty / ghw, gty,
                                       g_fadeSoft,
                                       std::tan(eye.fov[1]), std::tan(eye.fov[2]),
-                                      g_fadeWindow);
+                                      windowFade ? g_fadeWindow : 0.0f, away);
                 fadeSet = true;
                 static DWORD lastLog = 0;
                 if (time_scale::RealTicks() - lastLog > 10000) {
