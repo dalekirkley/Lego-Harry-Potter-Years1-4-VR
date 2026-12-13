@@ -40,6 +40,8 @@ EyeTarget NextEye();
 
 // The game wants stereo for the coming frames (gameplay view is active).
 void SetWantStereo(bool want);
+bool StereoActive();  // the game is drawing alternate eyes for the headset now
+bool HeadsetPaced();  // the headset sets the game's frame rhythm (3D, or the flat screen with vr.flat_pace)
 
 bool HostConnected();
 

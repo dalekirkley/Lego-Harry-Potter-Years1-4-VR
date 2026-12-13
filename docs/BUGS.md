@@ -15,11 +15,13 @@ Verified:
 ```
 
 ### BUG-011 — Ghosting in cutscenes on the flat screen
-Severity: sev-3  Stage: 4  Status: fix built  Reported: 2026-12-12 (user, PLAYTEST-4g)
+Severity: sev-3  Stage: 4  Status: fix built (second try), verify PLAYTEST-4i  Reported: 2026-12-12 (user, PLAYTEST-4g)
 Actual: "the cutscene that plays after you load the save has frame ghosting". Cause: `render.no_motion_blur` only acted while the table view was active; on the cutscene screen (D-019) the game's own motion blur came back. Fix: it now acts whenever the headset host is connected. Verify: PLAYTEST-4h step 2.
 
+PLAYTEST-4h: the motion-blur change did nothing (0 replacements logged) and the user saw the intro ghost too; undone. Frame grabs of the cutscene on the monitor are sharp, so the ghosting is timing: the game's animation steps did not match the headset's even 72 Hz. Fix 2: `vr.even_frame_clock` also runs on the flat screen (D-020).
+
 ### BUG-010 — Game crashes in the second scene after the chest blocks the door
-Severity: sev-1  Stage: 4  Status: open (crash recorder added, waiting for the next crash)  Reported: 2026-12-12 (user, PLAYTEST-4b)
+Severity: sev-1  Stage: 4  Status: fixed on Claude's PC (5/5 clean replays), verify PLAYTEST-4i  Reported: 2026-12-12 (user, PLAYTEST-4b)
 Repro: Year 1, The Magic Begins: after the chest blocks the door, the next area. Crashed twice in the same spot (16:28:59 and 16:38:20).
 Actual: the game closes. Windows: APPCRASH c0000005, faulting module unknown, i.e. the game jumped to an address that is not code (0xC3054956), the signature of calling through a broken or freed object.
 Evidence: lhpvr-logs\game-20261212-162854.log and game-20261212-163811.log. Both times: ~6-10 s after a 0.3 s "game has control" moment at the loading pattern (16 views/10 cameras), steady frames until the end, no WARN/ERROR, no Reset, no ex_pools failure. The Windows crash report folder is admin-only. Memory use is the same with `vr.d3d9ex` on and off (~950 MB address space), so not out-of-memory. Could not reach the scene with injected input.
@@ -34,6 +36,9 @@ PLAYTEST-4f: still crashed. The guard fired once (20:30:39.766) and the game cra
 PLAYTEST-4g: still crashed with both eyes from one spot (so not alternate-eye rendering). Guard fired again ~10 s after the 0.3 s event, then a crash the recorder didn't log (likely memory already damaged). Ruled out so far: vr.d3d9ex pool changes, Present codes, lens, alternate eyes, controller value ranges, fast-forward, NaN in camera. Next: reproduce on Claude's side - `diagnostics.input_log` records what the game is told (buttons, stick directions) so the user's route to the crash can be replayed (PLAYTEST-4h).
 Verified:
 
+
+**Root cause (2026-12-12, reproduced on Claude's PC):** `diagnostics.input_log` recorded the user's route (docs/bug010_route.txt); `tools/repro_bug010.ps1` replays it from Slot 1; `dev.fake_headset` makes the mod request 3D frames itself (headset asleep / SteamVR off). With 3D on, 6 of 7 runs crashed; table off: no crash. The crash site is the physics step (exe+4FB220, the loop at 4FB409) calling a body that was already deleted. `diagnostics.fall_log` showed bodies flung out of the level (one to z = -2401) before each crash. In 3D the game draws two frames per headset frame, ~2 ms then ~12 ms apart (the headset wait sits in Present). The game steps its physics by those gaps, and the uneven steps threw objects through floors; its clean-up of fallen objects then left a dangling body. The game camera vs table camera made no difference (both crashed, the early "no crash" runs were at 950 fps with the headset asleep). Ruled out on the way: restoring the game's view after drawing, replacing only the main camera, putting fallen bodies to sleep (the game clears the flag).
+**Fix:** `vr.even_frame_clock` (D-020): while the headset sets the pace, every game frame starts exactly one average frame time after the last (3D: 6.83–7.05 ms measured, clock within 3 ms of real time). 5 of 5 replays clean, no deleted body left in a group, no flung objects. `game.collision_guard` stays as a safety net.
 ### BUG-009 — Dollhouse cutaway removes too much
 Severity: sev-2  Stage: 4  Status: closed (feature removed)  Reported: 2026-12-12 (user, during PLAYTEST-4)
 Actual: "far too extreme and cuts off required visual info".

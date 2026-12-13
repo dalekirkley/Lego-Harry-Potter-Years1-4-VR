@@ -91,8 +91,37 @@ uint64_t g_copySamples = 0;
 
 volatile LONG* AtomicState(FearVrSlot& s) { return reinterpret_cast<volatile LONG*>(&s.state); }
 
+// dev.fake_headset (developer tests only, BUG-010): the headset asleep on the
+// desk asks for no pictures, so the game would never draw in 3D. This makes up
+// the headset's requests instead: 72 per second, head still at 1 m height.
+bool FakeHeadset() {
+    static const bool on = live_config::Get()->GetBool("dev.fake_headset");
+    return on;
+}
+uint64_t FakeTick() {
+    LARGE_INTEGER f;
+    QueryPerformanceFrequency(&f);
+    return static_cast<uint64_t>(time_scale::RealQpc()) * 72ULL / static_cast<uint64_t>(f.QuadPart) + 1;
+}
+void FakeRequest(FearVrRenderRequest& out) {
+    out = {};
+    out.frameId = FakeTick();
+    for (int e = 0; e < 2; ++e) {
+        FearVrEyeView& v = out.eye[e];
+        v.pose.px = e == 0 ? -0.032f : 0.032f;
+        v.pose.py = 1.0f;
+        v.pose.qw = 1.0f;
+        v.fov.angleLeft = -0.9f, v.fov.angleRight = 0.9f, v.fov.angleUp = 0.9f, v.fov.angleDown = -0.9f;
+    }
+    out.flags = FEARVR_RF_VALID;
+}
+
 bool ReadRequest(FearVrRenderRequest& out) {
     if (!g_shared) return false;
+    if (FakeHeadset()) {
+        FakeRequest(out);
+        return true;
+    }
     for (int tries = 0; tries < 8; ++tries) {
         const uint64_t a = *reinterpret_cast<volatile uint64_t*>(&g_shared->requestSequence);
         if (a & 1ULL) {
@@ -108,7 +137,9 @@ bool ReadRequest(FearVrRenderRequest& out) {
     return false;
 }
 
-bool HostReady() { return g_shared && (g_shared->bridgeFlags & FEARVR_BF_HOST_READY) != 0; }
+bool FakeHeadset();
+// dev.fake_headset also stands in for the host (headset off: SteamVR cannot start one)
+bool HostReady() { return g_shared && ((g_shared->bridgeFlags & FEARVR_BF_HOST_READY) != 0 || FakeHeadset()); }
 
 void SetFlag(uint32_t flag, bool on) {
     if (!g_shared) return;
@@ -651,6 +682,11 @@ void SetNext(Kind kind, int eye, const FearVrRenderRequest& req) {
 bool NextRequest(uint64_t finishedId, FearVrRenderRequest& out) {
     if (!ReadRequest(out)) return false;
     if (out.frameId != finishedId) return true;
+    if (FakeHeadset()) {  // wait for the next made-up headset frame, like the real one
+        const DWORD t0 = time_scale::RealTicks();
+        while (FakeTick() == finishedId && time_scale::RealTicks() - t0 < kRequestWaitMs) Sleep(0);
+        return ReadRequest(out);
+    }
     LARGE_INTEGER w0, w1;
     QueryPerformanceCounter(&w0);
     if (WaitForSingleObject(g_requestEvent, kRequestWaitMs) != WAIT_OBJECT_0) ++g_waitTimeouts;
@@ -871,6 +907,11 @@ EyeTarget NextEye() {
 }
 
 void SetWantStereo(bool want) { g_wantStereo = want; }
+bool StereoActive() { return g_wantStereo.load() && HostReady(); }
+bool HeadsetPaced() {
+    static const bool flatPace = live_config::Get()->GetBool("vr.flat_pace");
+    return HostReady() && (g_wantStereo.load() || flatPace);
+}
 bool HostConnected() { return HostReady(); }
 const char* StatusText() { return g_status; }
 

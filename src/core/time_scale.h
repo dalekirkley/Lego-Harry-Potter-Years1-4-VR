@@ -12,6 +12,10 @@ bool Install();
 void OnPresent();  // applies dev.time_scale (developer) or the hold-to-fast-forward speed
 // Player fast-forward (cutscene_ff): 1 = normal; overrides dev.time_scale while > 1.
 void SetHoldScale(double s);
+// After the real Present returns: a new game frame starts. even (3D only,
+// vr.even_frame_clock): this frame starts exactly one average frame time after
+// the last one, whatever Present waited for.
+void FrameBoundary(bool even);
 // The game-clock speed in effect now (1 = normal).
 double Applied();
 // Real (unscaled) clocks for the mod's own timing - table smoothing, combos.

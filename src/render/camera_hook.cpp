@@ -183,7 +183,8 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
         if (lens && !(std::isfinite(fov) && std::isfinite(hw))) NoteNaN("headset lens", fov, hw);
         ApplyLens(cameraWorld, lens && std::isfinite(fov) && std::isfinite(hw), fov, hw);
     }
-    if (!local && tabletop::Active()) {
+    const bool mainOnly = live_config::Get()->GetBool("table.debug_main_only");  // BUG-010 test
+    if (!local && tabletop::Active() && (!mainOnly || memcmp(cameraWorld, g_mainThisFrame, 16 * sizeof(float)) == 0)) {
         float replaced[16];
         tabletop::Replace(cameraWorld, g_mainThisFrame, replaced);
         g_real(outView, replaced);

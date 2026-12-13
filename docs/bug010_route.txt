@@ -1,0 +1,1 @@
+wait:2600 lup+lright:460 lright:140 lup+lright:100 ldown+lright:70 ldown:130 ldown+lleft:100 ldown:250 wait:2400 lup+lleft:320 wait:30 ldown+lright:209 wait:5500 lup+lleft:41 lleft:195 lup+lleft:889 lup:264 lup+lright:84 lright:2223 lup+lright:375 lright:222 wait:1000 lright:56 lup+lright:376 lright:766 lup+lright:1796

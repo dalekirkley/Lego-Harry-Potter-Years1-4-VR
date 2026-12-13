@@ -5,6 +5,7 @@
 #include <MinHook.h>
 
 #include <atomic>
+#include <cstdint>
 
 #include "core/config.h"
 #include "diagnostics/log.h"
@@ -24,6 +25,20 @@ std::atomic<double> g_wanted{1.0};
 std::atomic<double> g_hold{1.0};
 double g_applied = 1.0;
 
+// vr.even_frame_clock (BUG-010): in 3D the game draws two frames per headset
+// frame, ~2 ms apart then ~12 ms apart (the wait for the headset sits in
+// Present). The game's physics steps by the time between frames, and those
+// uneven steps flung objects through floors until its clean-up crashed. While
+// even is on, every frame starts one average frame time after the previous
+// one: time spent inside Present is hidden from the game, or added, as needed.
+int64_t g_hidden = 0;        // game time held back, QPC ticks (subtracted from both clocks)
+int64_t g_lastOut = 0;       // latest QPC value handed to the game
+int64_t g_frameStart = 0;    // game time at the start of the current frame
+int64_t g_lastReal = 0;      // real QPC at the last frame boundary
+int64_t g_cap = INT64_MAX;   // even clock: game time stops here until the next frame starts
+double g_stepSec = 1.0 / 144.0;
+int64_t g_freq = 1;
+
 void ApplyIfChanged() {
     const double want = g_wanted.load();
     if (want == g_applied) return;
@@ -35,13 +50,25 @@ void ApplyIfChanged() {
     g_applied = want;
 }
 
+// Even clock: past the cap the clock stands still, but for at most 50 ms (the
+// headset wait is at most 20 ms), so a loading screen waiting for time to pass
+// can never hang; after that it runs on, 50 ms behind.
+int64_t Paused(int64_t t) {
+    if (g_cap == INT64_MAX || t <= g_cap) return 0;
+    const int64_t over = t - g_cap, most = g_freq / 20;
+    return over < most ? over : most;
+}
+
 BOOL WINAPI HookQpc(LARGE_INTEGER* out) {
     if (!out) return g_realQpc(out);
     LARGE_INTEGER real;
     const BOOL ok = g_realQpc(&real);
     AcquireSRWLockExclusive(&g_lock);
     ApplyIfChanged();
-    out->QuadPart = g_qpc.At(real.QuadPart);
+    out->QuadPart = g_qpc.At(real.QuadPart) - g_hidden;
+    out->QuadPart -= Paused(out->QuadPart);                     // even clock: wait at the next frame's start
+    if (out->QuadPart < g_lastOut) out->QuadPart = g_lastOut;  // never backwards
+    g_lastOut = out->QuadPart;
     ReleaseSRWLockExclusive(&g_lock);
     return ok;
 }
@@ -52,7 +79,13 @@ DWORD WINAPI HookGtc() {
     ApplyIfChanged();
     // GetTickCount wraps at 2^32 ms; track it as 64-bit relative to the anchor.
     const int64_t r = g_gtc.realBase + static_cast<int32_t>(real - static_cast<DWORD>(g_gtc.realBase));
-    const DWORD out = static_cast<DWORD>(g_gtc.At(r));
+    int64_t ms = g_gtc.At(r) - g_hidden * 1000 / g_freq;
+    if (g_cap != INT64_MAX) {  // even clock: GetTickCount waits at the cap like QPC does
+        LARGE_INTEGER q;
+        g_realQpc(&q);
+        ms -= Paused(g_qpc.At(q.QuadPart) - g_hidden) * 1000 / g_freq;
+    }
+    const DWORD out = static_cast<DWORD>(ms);
     ReleaseSRWLockExclusive(&g_lock);
     return out;
 }
@@ -69,7 +102,12 @@ bool HookApi(const char* name, void* detour, void** original) {
 bool Install() {
     if (g_installed) return true;
     const auto cfg = live_config::Get();
-    if (!cfg->GetBool("dev.fast_forward") && !cfg->GetBool("cutscene.fast_forward_hold")) return false;
+    if (!cfg->GetBool("dev.fast_forward") && !cfg->GetBool("cutscene.fast_forward_hold") &&
+        !cfg->GetBool("vr.even_frame_clock"))
+        return false;
+    LARGE_INTEGER fq;
+    QueryPerformanceFrequency(&fq);
+    g_freq = fq.QuadPart > 0 ? fq.QuadPart : 1;
     // Anchor both clocks at "now" with scale 1 before anything reads them.
     g_realQpc = reinterpret_cast<QPC_t>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "QueryPerformanceCounter"));
     g_realGtc = reinterpret_cast<GTC_t>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetTickCount"));
@@ -97,6 +135,63 @@ void OnPresent() {
         g_wanted = s;
         LOG_I("time_scale: game clock x%.2f", s);
     }
+}
+
+void FrameBoundary(bool even) {
+    if (!g_installed) return;
+    LARGE_INTEGER real;
+    g_realQpc(&real);
+    AcquireSRWLockExclusive(&g_lock);
+    ApplyIfChanged();
+    const int64_t now = g_qpc.At(real.QuadPart) - g_hidden;  // game time if nothing changes
+    if (g_lastReal) {
+        // average real time per frame (clamped: a loading hitch must not become a giant step)
+        double dt = static_cast<double>(real.QuadPart - g_lastReal) / g_freq;
+        if (dt > 0.05) dt = 0.05;
+        g_stepSec += 0.05 * (dt - g_stepSec);
+    }
+    g_lastReal = real.QuadPart;
+    if (even && g_frameStart) {
+        // catch up time held back (after hitches) gently: at most 0.5 ms per frame
+        double catchUp = static_cast<double>(g_hidden) / g_freq * 0.02;
+        if (catchUp > 0.0005) catchUp = 0.0005;
+        if (catchUp < -0.0005) catchUp = -0.0005;
+        // this frame starts where the last one's slot ended (the cap the clock waited at)
+        int64_t target = g_cap != INT64_MAX ? g_cap : g_frameStart + static_cast<int64_t>(g_stepSec * g_applied * g_freq);
+        if (target < g_lastOut) target = g_lastOut;
+        g_hidden += now - target;
+        g_frameStart = target;
+        g_cap = target + static_cast<int64_t>((g_stepSec + catchUp) * g_applied * g_freq);
+    } else {
+        if (g_cap != INT64_MAX && now < g_lastOut) g_hidden -= g_lastOut - now;  // leaving: no jump back
+        g_frameStart = g_qpc.At(real.QuadPart) - g_hidden;
+        g_cap = INT64_MAX;
+    }
+    {   // what the game sees: shortest/longest time between frame starts, every 10 s
+        static int64_t prev = 0, lo = INT64_MAX, hi = 0;
+        static int64_t lastLog = 0;
+        static unsigned n = 0, nEven = 0;
+        if (prev) {
+            const int64_t d = g_frameStart - prev;
+            if (d < lo) lo = d;
+            if (d > hi) hi = d;
+            ++n;
+            nEven += even ? 1 : 0;
+        }
+        prev = g_frameStart;
+        if (!lastLog) lastLog = real.QuadPart;
+        if (real.QuadPart - lastLog > 10 * g_freq && n) {
+            LOG_I("time_scale: game frame steps %.2f..%.2f ms over %u frames (%u on the even clock), held back %.1f ms",
+                  lo * 1000.0 / g_freq, hi * 1000.0 / g_freq, n, nEven, g_hidden * 1000.0 / g_freq);
+            lastLog = real.QuadPart, lo = INT64_MAX, hi = 0, n = 0, nEven = 0;
+        }
+    }
+    static bool logged = false;
+    if (even && !logged) {
+        logged = true;
+        LOG_I("time_scale: even frame clock on while the headset sets the pace (vr.even_frame_clock)");
+    }
+    ReleaseSRWLockExclusive(&g_lock);
 }
 
 void SetHoldScale(double s) { g_hold = s; }

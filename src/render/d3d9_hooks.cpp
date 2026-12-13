@@ -232,6 +232,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
         lhpvr::ex_survey::OnPresent();
     }
     const HRESULT hr = g_realPresent(dev, src, dst, wnd, dirty);
+    lhpvr::time_scale::FrameBoundary(cfg->GetBool("vr.even_frame_clock") && lhpvr::xr_bridge::HeadsetPaced());
     return ShieldPresentResult(hr);
 }
 

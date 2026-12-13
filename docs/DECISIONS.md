@@ -138,3 +138,9 @@ Date: 2026-12-12. User: "cutscenes, etc, should be in 16:9 ratio"; chose the fla
 - The host's flat panel (menus, title, loading) was 2.4 x 1.8 m (4:3), squashing the game's 16:9 picture; now 2.4 x 1.35 m (host patch 0002-flat-panel-16x9).
 - `table.cutscene_screen` (default on): during story cutscenes (D-018 pattern) the table view and headset lens are switched off, so the game draws its own cutscene camera and the picture goes to the 16:9 panel; the table returns when the cutscene ends. `table.cutscene_default_view` stays for when the screen is off.
 
+### D-020 — Even game clock while the headset sets the pace
+Date: 2026-12-12. Cause of BUG-010 (crash) and likely BUG-011 (ghosting).
+- In 3D the game draws two frames per headset frame (alternate eyes), but the wait for the next headset frame sits in Present, so the game saw frame gaps of ~2 ms and ~12 ms. The game's physics and animation step by those gaps.
+- `vr.even_frame_clock` (default on): the mod's clock hooks (QPC, GetTickCount) hide the wait. Each frame starts one average frame time after the last; while the game waits in Present the clock stands at the next frame's start (at most 50 ms, so nothing that waits for time can hang); lost time after a hitch is caught up at 0.5 ms per frame. Active in 3D and on the flat screen with `vr.flat_pace`; off when no headset sets the pace.
+- Kept for developer tests: `dev.fake_headset` (the mod requests 3D frames itself, no SteamVR needed), `diagnostics.fall_log`, `diagnostics.input_log`, `table.debug_game_view`, `table.debug_main_only`, `tools/repro_bug010.ps1` + `docs/bug010_route.txt`.
+

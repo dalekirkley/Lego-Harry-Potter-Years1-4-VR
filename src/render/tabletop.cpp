@@ -149,6 +149,13 @@ void OnPresent() {
 
     table::Vec3 player;
     const bool havePlayer = want && ReadPlayer(player);
+    // with the table off, still log arrivals in a new area (test scripts wait for it)
+    if (!want && entry::KnownBuild() && ReadPlayer(player)) {
+        static table::Vec3 shadow{};
+        static bool shadowValid = false;
+        if (table::Follow(shadow, shadowValid, player, dt, 1.0f, 1.0f, kSnapUnits))
+            LOG_I("tabletop: (table off) player placed at (%.2f %.2f %.2f)", shadow.x, shadow.y, shadow.z);
+    }
     const table::Vec3 anchorBefore = g_anchor;
     const bool anchorWasValid = g_anchorValid;
     if (havePlayer) {
@@ -253,6 +260,10 @@ bool Active() {
 }
 
 void Replace(const float* gameCam, const float* frameMain, float* out) {
+    if (live_config::Get()->GetBool("table.debug_game_view")) {  // BUG-010 test
+        memcpy(out, gameCam, 16 * sizeof(float));
+        return;
+    }
     AcquireSRWLockShared(&g_lock);
     if (memcmp(gameCam, frameMain, 16 * sizeof(float)) == 0) {
         memcpy(out, g_view, 16 * sizeof(float));
