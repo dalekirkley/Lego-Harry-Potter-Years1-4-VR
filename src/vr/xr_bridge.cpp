@@ -202,6 +202,7 @@ bool LaunchHost() {
         LOG_W("xr_bridge: %ls not found - headset off, flat screen only", exe.c_str());
         return false;
     }
+    DeleteFileW((dir + L"\\lhpvr-ss.txt").c_str());  // a live value from last time; the start value goes on the command line
     const std::wstring logs = dir + L"\\lhpvr-logs";
     CreateDirectoryW(logs.c_str(), nullptr);
     wchar_t cmd[1024];

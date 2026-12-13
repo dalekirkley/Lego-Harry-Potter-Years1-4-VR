@@ -473,6 +473,10 @@ void SaveFade() {
     const float ssNow = g_ss >= 0.0f ? g_ss : static_cast<float>(live_config::Get()->GetFloat("vr.supersampling"));
     ReleaseSRWLockShared(&g_lock);
     snprintf(ss, sizeof(ss), "%.2f", ssNow);
+    if (FILE* f = nullptr; _wfopen_s(&f, (entry::ModDir() + L"\\lhpvr-ss.txt").c_str(), L"w") == 0 && f) {
+        fprintf(f, "%s\n", ss);  // the final value for the headset program
+        fclose(f);
+    }
     const bool ok = live_config::Save({{"play.outside_view_window", w}, {"play.outside_view_fade_width", sft}, {"vr.supersampling", ss}});
     LOG_I("tabletop: saved view window %s, edge %s, supersampling %s (next start)%s", w, sft, ss, ok ? "" : " - FAILED to write lhpvr.ini");
 }
@@ -482,6 +486,20 @@ bool AdjustSupersampling(float delta) {
     AcquireSRWLockExclusive(&g_lock);
     if (g_ss < 0.0f) g_ss = static_cast<float>(live_config::Get()->GetFloat("vr.supersampling"));
     g_ss = Clamp(g_ss + delta, 0.5f, 2.5f, hit);
+    {   // tell the headset program (it rebuilds its eye pictures live); at most 5x a second
+        static DWORD lastWrite = 0;
+        static float written = -1.0f;
+        const DWORD t = time_scale::RealTicks();
+        if (std::fabs(g_ss - written) >= 0.01f && t - lastWrite >= 200) {
+            lastWrite = t;
+            written = g_ss;
+            FILE* f = nullptr;
+            if (_wfopen_s(&f, (entry::ModDir() + L"\\lhpvr-ss.txt").c_str(), L"w") == 0 && f) {
+                fprintf(f, "%.2f\n", g_ss);
+                fclose(f);
+            }
+        }
+    }
     g_osdSince = time_scale::RealTicks();
     g_osdAsked = true;
     ReleaseSRWLockExclusive(&g_lock);

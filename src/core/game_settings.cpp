@@ -13,6 +13,7 @@
 namespace lhpvr::game_settings {
 namespace {
 
+unsigned g_vrW = 0, g_vrH = 0;  // vr.render_resolution = steamvr: the size chosen
 std::vector<std::string> g_lines;  // what happened, logged later by LogResult
 
 bool ReadAll(const std::wstring& path, std::string& out) {
@@ -129,29 +130,15 @@ void ApplyEarly(HMODULE self) {
         unsigned gh = static_cast<unsigned>(rh * ss + 0.5);
         if (gh < 540) gh = 540;
         if (gh > 4320) gh = 4320;  // 8K-wide 16:9 is the most a D3D9 back buffer may be here
-        // Full screen only takes sizes the monitor lists (the game falls back
-        // to its old size otherwise, seen 2026-12-13: 3936x2216 -> 3840x2160),
-        // so snap to the nearest 16:9 size Windows reports for this monitor.
-        unsigned gw = (gh * 16 / 9) & ~7u;
-        {
-            const unsigned want = gh;
-            unsigned bestH = 0;
-            DEVMODEW dm{};
-            dm.dmSize = sizeof(dm);
-            for (DWORD i = 0; EnumDisplaySettingsW(nullptr, i, &dm); ++i) {
-                const unsigned mw = dm.dmPelsWidth, mh = dm.dmPelsHeight;
-                if (mw * 9 != mh * 16) continue;
-                const unsigned d = mh > want ? mh - want : want - mh;
-                const unsigned bd = bestH > want ? bestH - want : want - bestH;
-                if (bestH == 0 || d < bd || (d == bd && mh > bestH)) bestH = mh;
-            }
-            if (bestH) gh = bestH, gw = bestH * 16 / 9;
-        }
+        // Not limited to the monitor: in VR the game runs windowed and the mod
+        // adds this size to the screen sizes the game is offered (d3d9_hooks).
+        const unsigned gw = (gh * 16 / 9) & ~7u;
+        g_vrW = gw, g_vrH = gh;
         snprintf(sw, sizeof(sw), "%u", gw);
         snprintf(sh, sizeof(sh), "%u", gh);
         w = sw, h = sh;
         g_lines.push_back("game settings: picture size from SteamVR: " + std::to_string(rh) + " recommended x " +
-                          std::to_string(ss).substr(0, 4) + " supersampling -> nearest screen size " + sw + "x" + sh);
+                          std::to_string(ss).substr(0, 4) + " supersampling = " + sw + "x" + sh);
     }
     const bool resOn = modOn && *w;
     const std::vector<pcconfig::Override> overrides = {
@@ -180,6 +167,12 @@ void ApplyEarly(HMODULE self) {
 
 void LogResult() {
     for (const auto& l : g_lines) LOG_I("%s", l.c_str());
+}
+
+bool VrPictureSize(unsigned& w, unsigned& h) {
+    if (!g_vrW) return false;
+    w = g_vrW, h = g_vrH;
+    return true;
 }
 
 }  // namespace lhpvr::game_settings

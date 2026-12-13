@@ -16,4 +16,8 @@ void ApplyEarly(HMODULE self);
 // After the log is open: writes what ApplyEarly did.
 void LogResult();
 
+// vr.render_resolution = steamvr: the picture size the game was given (SteamVR's
+// recommendation x vr.supersampling, 16:9). False when another size is in use.
+bool VrPictureSize(unsigned& w, unsigned& h);
+
 }  // namespace lhpvr::game_settings

@@ -3,11 +3,11 @@
 **Time:** about 15 minutes. **Headset:** yes, seated. **Save:** Slot 1.
 **What's being tested:**
 - **Return To Play Area** (D-027). It is now drawn by SteamVR itself, fixed to your headset, so both eyes agree and it stays in the middle of your view wherever you look. It triggers sooner: about **20 cm** from where you recentred, sideways, forwards or up/down, and is fully black 5 cm later.
-- **Picture size from SteamVR** (D-027). The headset picture now follows SteamVR's own recommended size. **Supersampling** (`SS`) raises or lowers it, from 0.5 to 2.5. Hold the **adjust grip** (the one you use to move the table) and push the **left stick** up or down; `SS` shows under WINDOW/EDGE. It saves when you let go and applies the **next time you start the game**.
-  Honest limit: your monitor tops out at 4K, and the game will only draw at sizes your monitor lists. Above 1.0, only SteamVR's side gets bigger; the game's own picture stays at 4K. Below 1.0 the game drops to 1440p (about 0.75) or 1080p (about 0.5).
+- **Picture size from SteamVR** (D-027). The game now draws at the size SteamVR recommends for your headset × **supersampling** (`SS`, 0.5 to 2.5), no longer tied to your monitor. To make that possible, the game runs in a window on the monitor in VR (ignore the monitor). Hold the **adjust grip** (the one you use to move the table) and push the **left stick** up or down; `SS` shows under WINDOW/EDGE. The headset's part changes **straight away**; the game's own drawing size follows the **next time you start the game**.
+  1.0 = the game draws 3936x2216 (a little more than before). 1.5 = 5904x3324, which is heavy: watch for stutter.
 - **App name**: SteamVR had been running since yesterday evening and remembered the old name. A restart should fix it (step 1).
 
-**Already checked by Claude without you:** host and mod build; the new message shader compiles; a test build that forced the message on ran 300+ headset frames with both new layers and no SteamVR errors; the picture size is read from SteamVR (2216 per eye recommended); the SS setting changes and saves; Slot 1 loads; 118 unit checks pass; your settings and both saves are untouched.
+**Already checked by Claude without you:** host and mod build; the new message shader compiles; a test build that forced the message on ran 300+ headset frames with both new layers and no SteamVR errors; the game draws at the SteamVR size (checked at SS 1.0 and 1.5, picture whole in both eyes); SS changes live in the headset program and saves; Slot 1 loads; 118 unit checks pass; your settings and both saves are untouched.
 **Not yet seen by anyone:** what the message looks like in the headset.
 
 > **Comfort — read this first.** Stop at the first sign of feeling **warm, sweaty, or dizzy**. Don't push through. Take the headset off and wait an hour. Any nausea is a top-priority bug.
@@ -20,9 +20,9 @@
 | 4 | While it shows, turn your head left and right | The message stays in the middle of your view | |
 | 5 | Sit back where you were | The game comes back | |
 | 6 | Lean forward, then sit up tall | Each one fades soon enough (not too eager, not too late?) | |
-| 7 | In the game view, hold the adjust grip and push the left stick up | `SS` rises (e.g. to 1.50); let go to save | |
-| 8 | Quit the game, start it again, load Slot 1 | Picture looks the same or a little smoother | |
-| 9 | Set `SS` to about 0.75, restart, compare | Softer picture (game draws 1440p); put it back to what you like best | |
+| 7 | In the game view, hold the adjust grip and push the left stick up | `SS` rises (e.g. to 1.50); the picture changes within a second; let go to save | |
+| 8 | Quit the game, start it again, load Slot 1 | Smoother edges; no stutter? (if it stutters, lower SS) | |
+| 9 | Try a lower SS (e.g. 1.0) the same way and compare | Keep the one you like best | |
 | 10 | **Portraits:** stand in front of a moving portrait. Move your head slowly side to side and watch the inside of the picture | — | |
 | 11 | While it looks wrong, hold the adjust grip and **click the left stick** (snapshot) | One buzz | |
 | 12 | Same snapshot while a magic selection icon is showing | One buzz | |

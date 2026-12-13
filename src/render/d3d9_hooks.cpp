@@ -36,6 +36,7 @@
 #include "render/motion_blur.h"
 #include "render/recon.h"
 #include "render/tabletop.h"
+#include "core/game_settings.h"
 
 namespace {
 
@@ -52,6 +53,19 @@ void ApplyWindowOverride(D3DPRESENT_PARAMETERS* pp) {
         LOG_I("features.vr_enabled: monitor vsync off (presentation interval 0x%lX -> immediate)",
               pp->PresentationInterval);
         pp->PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+    }
+    // vr.render_resolution = steamvr: the game's picture size is set by the
+    // headset, not the monitor, so it runs windowed (full screen only allows
+    // the monitor's own sizes) and the back buffer is exactly that size.
+    unsigned vw = 0, vh = 0;
+    if (lhpvr::live_config::Get()->GetBool("features.vr_enabled") && lhpvr::game_settings::VrPictureSize(vw, vh)) {
+        if (!pp->Windowed) LOG_I("vr picture size: device switched to windowed (headset size %ux%u, not a monitor size)", vw, vh);
+        pp->Windowed = TRUE;
+        pp->FullScreen_RefreshRateInHz = 0;
+        if (pp->BackBufferWidth != vw || pp->BackBufferHeight != vh)
+            LOG_W("vr picture size: game asked for %ux%u, headset size is %ux%u - using the game's", pp->BackBufferWidth,
+                  pp->BackBufferHeight, vw, vh);
+        return;
     }
     if (!lhpvr::live_config::Get()->GetBool("render.force_windowed") || pp->Windowed) return;
     pp->Windowed = TRUE;
@@ -259,6 +273,79 @@ HRESULT STDMETHODCALLTYPE HookReset(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS
     return hr;
 }
 
+// The game only accepts a picture size from the adapter's mode list. In VR
+// the headset's size is added to that list (as the last mode of every
+// format), so the game takes it from pcconfig.txt like any screen size.
+constexpr int kD3D9_GetAdapterModeCount = 6, kD3D9_EnumAdapterModes = 7;
+using GetModeCount_t = UINT(STDMETHODCALLTYPE*)(IDirect3D9*, UINT, D3DFORMAT);
+using EnumModes_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3D9*, UINT, D3DFORMAT, UINT, D3DDISPLAYMODE*);
+GetModeCount_t g_realGetModeCount = nullptr;
+EnumModes_t g_realEnumModes = nullptr;
+
+bool ExtraMode(unsigned& w, unsigned& h) {
+    return lhpvr::live_config::Get()->GetBool("features.vr_enabled") && lhpvr::game_settings::VrPictureSize(w, h);
+}
+
+// One extra mode per refresh rate the real list has (the game matches its
+// ScreenRefreshRate too): rates[] for this adapter/format, filled on demand.
+UINT ExtraRates(IDirect3D9* d3d, UINT adapter, D3DFORMAT fmt, UINT n, UINT* rates, UINT maxRates) {
+    UINT count = 0;
+    for (UINT i = 0; i < n; ++i) {
+        D3DDISPLAYMODE m{};
+        if (FAILED(g_realEnumModes(d3d, adapter, fmt, i, &m))) continue;
+        bool seen = false;
+        for (UINT k = 0; k < count; ++k) seen |= rates[k] == m.RefreshRate;
+        if (!seen && count < maxRates) rates[count++] = m.RefreshRate;
+    }
+    return count;
+}
+
+UINT STDMETHODCALLTYPE HookGetModeCount(IDirect3D9* d3d, UINT adapter, D3DFORMAT fmt) {
+    const UINT n = g_realGetModeCount(d3d, adapter, fmt);
+    unsigned w = 0, h = 0;
+    UINT rates[16];
+    const UINT extra = n && ExtraMode(w, h) ? ExtraRates(d3d, adapter, fmt, n, rates, 16) : 0;
+    static int logged = 0;
+    if (logged < 4) {
+        ++logged;
+        LOG_I("GetAdapterModeCount(adapter %u, format %d) = %u + %u headset-size modes", adapter, fmt, n, extra);
+    }
+    return n + extra;
+}
+
+HRESULT STDMETHODCALLTYPE HookEnumModes(IDirect3D9* d3d, UINT adapter, D3DFORMAT fmt, UINT index, D3DDISPLAYMODE* mode) {
+    unsigned w = 0, h = 0;
+    const UINT n = g_realGetModeCount(d3d, adapter, fmt);
+    if (n && index >= n && mode && ExtraMode(w, h)) {
+        UINT rates[16];
+        const UINT extra = ExtraRates(d3d, adapter, fmt, n, rates, 16);
+        if (index - n >= extra) return D3DERR_INVALIDCALL;
+        mode->Width = w, mode->Height = h, mode->RefreshRate = rates[index - n], mode->Format = fmt;
+        return D3D_OK;
+    }
+    return g_realEnumModes(d3d, adapter, fmt, index, mode);
+}
+
+// ...and the game caps its size at the desktop's, so in VR the "desktop" it
+// is told about is at least the headset size (it runs windowed anyway).
+constexpr int kD3D9_GetAdapterDisplayMode = 8;
+using GetDisplayMode_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3D9*, UINT, D3DDISPLAYMODE*);
+GetDisplayMode_t g_realGetDisplayMode = nullptr;
+
+HRESULT STDMETHODCALLTYPE HookGetDisplayMode(IDirect3D9* d3d, UINT adapter, D3DDISPLAYMODE* mode) {
+    const HRESULT hr = g_realGetDisplayMode(d3d, adapter, mode);
+    unsigned w = 0, h = 0;
+    if (SUCCEEDED(hr) && mode && adapter == 0 && ExtraMode(w, h) && (mode->Width < w || mode->Height < h)) {
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            LOG_I("GetAdapterDisplayMode: desktop %ux%u reported as %ux%u (headset size)", mode->Width, mode->Height, w, h);
+        }
+        mode->Width = w, mode->Height = h;
+    }
+    return hr;
+}
+
 HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEVTYPE type, HWND focus,
                                            DWORD flags, D3DPRESENT_PARAMETERS* pp, IDirect3DDevice9** out) {
     ApplyWindowOverride(pp);
@@ -359,6 +446,12 @@ extern "C" IDirect3D9* WINAPI LhpDirect3DCreate9(UINT sdkVersion) {
     if (d3d && lhpvr::entry::GetMode() == lhpvr::entry::Mode::Active && !g_realCreateDevice) {
         Hook(VtableSlot(d3d, kD3D9_CreateDevice), reinterpret_cast<void*>(&HookCreateDevice),
              reinterpret_cast<void**>(&g_realCreateDevice), "IDirect3D9::CreateDevice");
+        Hook(VtableSlot(d3d, kD3D9_GetAdapterModeCount), reinterpret_cast<void*>(&HookGetModeCount),
+             reinterpret_cast<void**>(&g_realGetModeCount), "IDirect3D9::GetAdapterModeCount");
+        Hook(VtableSlot(d3d, kD3D9_EnumAdapterModes), reinterpret_cast<void*>(&HookEnumModes),
+             reinterpret_cast<void**>(&g_realEnumModes), "IDirect3D9::EnumAdapterModes");
+        Hook(VtableSlot(d3d, kD3D9_GetAdapterDisplayMode), reinterpret_cast<void*>(&HookGetDisplayMode),
+             reinterpret_cast<void**>(&g_realGetDisplayMode), "IDirect3D9::GetAdapterDisplayMode");
     }
     return d3d;
 }

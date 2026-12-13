@@ -7,7 +7,7 @@ param(
     [switch]$KeepSettings
 )
 $ErrorActionPreference = 'Stop'
-$modFiles = @('d3d9.dll', 'lhpvr-host.exe', 'lhpvr.log', 'lhpvr_safe_mode', 'lhpvr_safe_mode.txt', 'lhpvr_shot.bmp', 'lhpvr_shot2.bmp', 'lhpvr-message.bmp', 'lhpvr-eye-size.txt')
+$modFiles = @('d3d9.dll', 'lhpvr-host.exe', 'lhpvr.log', 'lhpvr_safe_mode', 'lhpvr_safe_mode.txt', 'lhpvr_shot.bmp', 'lhpvr_shot2.bmp', 'lhpvr-message.bmp', 'lhpvr-eye-size.txt', 'lhpvr-ss.txt')
 if (-not $KeepSettings) { $modFiles += 'lhpvr.ini' }
 Get-Process lhpvr-host -ErrorAction SilentlyContinue | Stop-Process -Force
 foreach ($f in $modFiles) {
