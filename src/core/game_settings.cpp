@@ -106,7 +106,16 @@ void ApplyEarly(HMODULE self) {
     auto originals = pcconfig::ParseOriginals(origText);
     const auto originalsBefore = originals;
 
+    // vr.render_resolution: the game's picture size (each headset eye is 2216x2216;
+    // the game's own 1920x1080 is stretched ~2x in height). 16:9 keeps menus right.
+    const std::string& res = cfg.GetString("vr.render_resolution");
+    const char* w = res == "1440p" ? "2560" : res == "4k" ? "3840" : res == "5k" ? "5120" : "";
+    const char* h = res == "1440p" ? "1440" : res == "4k" ? "2160" : res == "5k" ? "2880" : "";
+    const bool resOn = modOn && *w;
     const std::vector<pcconfig::Override> overrides = {
+        {"ScreenWidth", resOn ? w : "1920", resOn},
+        {"ScreenHeight", resOn ? h : "1080", resOn},
+        {"EdgeAAEnabled", "1", modOn && cfg.GetBool("render.edge_aa")},
         {"DoFEnabled", "0", modOn && cfg.GetBool("render.no_depth_of_field")},
         {"Vibration", "1", modOn && cfg.GetBool("input.game_vibration")},
         {"MotionBlurEnabled", "0", modOn && cfg.GetBool("render.no_motion_blur")},

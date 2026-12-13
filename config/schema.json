@@ -10,6 +10,8 @@
     "vr.copy_worker":             { "type": "bool",  "default": false, "section": "Rendering", "label": "Copy eye images on a worker thread (experimental; needs game restart)" },
     "vr.upload_worker":           { "type": "bool",  "default": false, "section": "Rendering", "label": "Upload eye pictures on a helper thread (experimental, measured no gain on classic D3D9; needs game restart)" },
     "vr.d3d9ex":                  { "type": "bool",  "default": true,  "section": "Rendering", "label": "Share eye pictures with the headset on the graphics card (D3D9Ex; removes the per-eye copies; needs game restart)" },
+    "vr.render_resolution":       { "type": "enum",  "default": "4k", "values": ["game", "1440p", "4k", "5k"], "section": "VR", "label": "Picture size the game draws (sharper = more GPU): game = your own setting, 1440p, 4k (matches the headset), 5k (extra smooth edges)" },
+    "render.edge_aa":             { "type": "bool",  "default": true,  "section": "Render", "label": "Smooth jagged edges (the game's own edge antialiasing)" },
     "vr.flat_pace":               { "type": "bool",  "default": true,  "section": "Rendering", "label": "Menus, loading and the cutscene screen run at the headset's frame rate (smooth); off: the game runs unlimited" },
     "vr.even_frame_clock":        { "type": "bool",  "default": true,  "section": "VR", "label": "Even game clock while the headset sets the pace: every frame one step apart (fixes the BUG-010 crash, smoother motion)" },
     "vr.headset_lens":           { "type": "bool",  "default": true,  "section": "Rendering", "label": "The game draws with the headset's field of view (off: test only, the picture looks zoomed in)" },

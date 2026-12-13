@@ -144,3 +144,9 @@ Date: 2026-12-12. Cause of BUG-010 (crash) and likely BUG-011 (ghosting).
 - `vr.even_frame_clock` (default on): the mod's clock hooks (QPC, GetTickCount) hide the wait. Each frame starts one average frame time after the last; while the game waits in Present the clock stands at the next frame's start (at most 50 ms, so nothing that waits for time can hang); lost time after a hitch is caught up at 0.5 ms per frame. Active in 3D and on the flat screen with `vr.flat_pace`; off when no headset sets the pace.
 - Kept for developer tests: `dev.fake_headset` (the mod requests 3D frames itself, no SteamVR needed), `diagnostics.fall_log`, `diagnostics.input_log`, `table.debug_game_view`, `table.debug_main_only`, `tools/repro_bug010.ps1` + `docs/bug010_route.txt`.
 
+### D-021 — Render resolution 4K + the game's edge AA; no TAA
+Date: 2026-12-12. User: "very blocky ... would benefit from some antialiasing such as TAA".
+- Each headset eye is 2216x2216; the game drew 1920x1080, so the picture was stretched ~2x in height. `vr.render_resolution` (game / 1440p / 4k / 5k, default 4k) sets the game's own ScreenWidth/ScreenHeight in pcconfig.txt (player's values restored when off). 16:9 kept so menus and the cutscene screen stay right. 4K measured at 144 game frames/s (game 4.1 ms + copy 2.9 ms of the 6.9 ms budget): no headroom for 5k at 144.
+- `render.edge_aa` (default on): the game's own EdgeAAEnabled (single-frame edge smoothing). With 4K drawn for a 2216-wide eye this also supersamples ~1.7x across.
+- TAA not done: it blends earlier frames, and with alternate-eye rendering the previous frame is the other eye, so it would smear the two eyes together; it is also what produces ghosting, which the user is already fighting. MSAA (the game's FSAA) left for later: the eye copy path assumes a non-multisampled back buffer.
+
