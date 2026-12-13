@@ -35,6 +35,13 @@ inline float AngleDiff(float a, float b) {
     return d;
 }
 
+// BuildView pattern (calls per frame, cameras) of a story cutscene: 14/7 or
+// 12/7. Not the pause menu (17/7), menus (16/7), loading (16/10), title
+// (10-11/5) or gameplay (14+ cameras). D-006 + 2026-12-12 logs.
+inline bool IsCutscenePattern(unsigned calls, unsigned cams) {
+    return cams != 0 && cams <= 7 && calls >= 12 && calls <= 15;
+}
+
 enum class Reason { None, NewArea, ControlTaken, ControlBack, CameraCut, Drift };
 
 inline const char* ReasonText(Reason r) {

@@ -1,5 +1,7 @@
 #include "render/camera_hook.h"
 
+#include "core/view_align.h"
+
 #include <windows.h>
 
 #include <MinHook.h>
@@ -130,6 +132,7 @@ void ApplyLens(const float* cameraWorld, bool want, float fov, float hw) {
 SRWLOCK g_mainLock = SRWLOCK_INIT;
 const float* g_mainPtr = nullptr;
 std::atomic<unsigned> g_stableCameras{0};  // camera count once steady for 30 frames (0 = not yet)
+std::atomic<unsigned> g_stableCalls{0};    // BuildView calls per frame, same rule
 
 // Probe (trigger file lhpvr_camhist): log the main camera object's matrices at
 // Present for 6 frames, to see which copies hold last frame's camera.
@@ -223,6 +226,15 @@ bool NonInteractive() {
     return cams != 0 && cams < kGameplayCameras && CamerasLastFrame() < kGameplayCameras;
 }
 
+bool InCutscene() {
+    // story cutscenes: 14 or 12 BuildView calls, 7 cameras; the pause menu is
+    // 17/7, menus 16/7, loading 16/10, title 10-11/5 (D-006, 2026-12-12 logs)
+    const unsigned cams = g_stableCameras.load(), calls = g_stableCalls.load();
+    return view_align::IsCutscenePattern(calls, cams) && CamerasLastFrame() <= 7;
+}
+
+unsigned StableCalls() { return g_stableCalls.load(); }
+
 bool MainCameraWorld(float out[16]) {
     AcquireSRWLockShared(&g_mainLock);
     const bool ok = g_haveMainLast;
@@ -292,7 +304,7 @@ void OnPresent() {
     static unsigned shown = ~0u, candidate = ~0u, stable = 0;
     const unsigned key = (g_callsLast.load() << 8) | (g_camCountLast.load() & 0xFF);
     if (key == candidate) {
-        if (stable >= 29) g_stableCameras = key & 0xFF;
+        if (stable >= 29) g_stableCameras = key & 0xFF, g_stableCalls = key >> 8;
         if (++stable == 30 && key != shown) {
             shown = key;
             LOG_D("camera_hook: pattern now %u BuildView calls/frame, %u cameras", key >> 8, key & 0xFF);

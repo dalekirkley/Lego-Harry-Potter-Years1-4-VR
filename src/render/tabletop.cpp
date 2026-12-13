@@ -58,6 +58,8 @@ struct Adj {
 };
 Adj g_adj, g_adjSeen;  // current, and the settings values last taken
 bool g_adjInit = false;
+Adj g_cutAdj{};          // the view during a cutscene: defaults at each start, never saved
+bool g_inCutscene = false;
 constexpr float kMinScale = 0.03f, kMaxScale = 0.5f, kMaxHeight = 0.5f;
 
 bool Differs(const Adj& a, const Adj& b) {
@@ -130,7 +132,18 @@ void OnPresent() {
         g_adjSeen = fromCfg;
         g_adjInit = true;
     }
-    const Adj adj = g_adj;
+    // table.cutscene_default_view: every cutscene starts from the default
+    // height/turn/scale; the player's own view (g_adj) is kept apart and comes
+    // back when the cutscene ends
+    const bool cutscene = want && cfg->GetBool("table.cutscene_default_view") && camera_hook::InCutscene();
+    if (cutscene != g_inCutscene) {
+        g_inCutscene = cutscene;
+        if (cutscene) g_cutAdj = Adj{};
+        LOG_I("tabletop: %s (%u views, %u cameras)",
+              cutscene ? "cutscene - default view (your own view is kept)" : "cutscene over - back to your own view",
+              camera_hook::StableCalls(), camera_hook::StableCameras());
+    }
+    const Adj adj = g_inCutscene ? g_cutAdj : g_adj;
     ReleaseSRWLockExclusive(&g_lock);
     const float turn = adj.turnDeg * 0.01745329f;
 
@@ -272,22 +285,28 @@ bool Adjust(float heightDeltaM, float turnDeltaDeg, float scaleFactor) {
     const float limit = static_cast<float>(live_config::Get()->GetFloat("table.turn_limit_deg"));
     bool hit = false;
     AcquireSRWLockExclusive(&g_lock);
-    if (heightDeltaM != 0.0f) g_adj.heightM = Clamp(g_adj.heightM + heightDeltaM, -kMaxHeight, kMaxHeight, hit);
-    if (turnDeltaDeg != 0.0f) g_adj.turnDeg = Clamp(g_adj.turnDeg + turnDeltaDeg, -limit, limit, hit);
-    if (scaleFactor != 1.0f) g_adj.scale = Clamp(g_adj.scale * scaleFactor, kMinScale, kMaxScale, hit);
+    Adj& a = g_inCutscene ? g_cutAdj : g_adj;  // in a cutscene: only that cutscene's view
+    if (heightDeltaM != 0.0f) a.heightM = Clamp(a.heightM + heightDeltaM, -kMaxHeight, kMaxHeight, hit);
+    if (turnDeltaDeg != 0.0f) a.turnDeg = Clamp(a.turnDeg + turnDeltaDeg, -limit, limit, hit);
+    if (scaleFactor != 1.0f) a.scale = Clamp(a.scale * scaleFactor, kMinScale, kMaxScale, hit);
     ReleaseSRWLockExclusive(&g_lock);
     return hit;
 }
 
 void ResetAdjust() {
     AcquireSRWLockExclusive(&g_lock);
-    g_adj = Adj{};
+    (g_inCutscene ? g_cutAdj : g_adj) = Adj{};
     ReleaseSRWLockExclusive(&g_lock);
     LOG_I("tabletop: table height, turn and scale reset to defaults");
 }
 
 void SaveAdjust() {
     AcquireSRWLockExclusive(&g_lock);
+    if (g_inCutscene) {
+        ReleaseSRWLockExclusive(&g_lock);
+        LOG_I("tabletop: cutscene view adjusted (not saved: your own view is kept, the next cutscene starts at the default)");
+        return;
+    }
     char h[32], t[32], s[32];
     snprintf(h, sizeof(h), "%.3f", g_adj.heightM);
     snprintf(t, sizeof(t), "%.1f", g_adj.turnDeg);

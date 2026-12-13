@@ -369,6 +369,9 @@ int main() {
         using namespace lhpvr::view_align;
         const float dt = 1.0f / 144.0f;
         const float a = 90.0f * kDeg;
+        CHECK(IsCutscenePattern(14, 7) && IsCutscenePattern(12, 7));
+        CHECK(!IsCutscenePattern(17, 7) && !IsCutscenePattern(16, 7) && !IsCutscenePattern(16, 10));  // pause, menu, loading
+        CHECK(!IsCutscenePattern(22, 14) && !IsCutscenePattern(28, 22) && !IsCutscenePattern(0, 0));     // gameplay, none
         CHECK(std::fabs(AngleDiff(170.0f * kDeg, -170.0f * kDeg) - (-20.0f * kDeg)) < 1e-4f);
         State s;
         CHECK(Update(s, 0.0f, {0, 0, 0}, false, false, 0.0f, dt) == Reason::None);  // first frame: init

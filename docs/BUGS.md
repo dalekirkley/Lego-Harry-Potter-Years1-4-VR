@@ -14,6 +14,15 @@ Fix:
 Verified:
 ```
 
+### BUG-010 — Game crashes in the second scene after the chest blocks the door
+Severity: sev-1  Stage: 4  Status: open (crash recorder added, waiting for the next crash)  Reported: 2026-12-12 (user, PLAYTEST-4b)
+Repro: Year 1, The Magic Begins: after the chest blocks the door, the next area. Crashed twice in the same spot (16:28:59 and 16:38:20).
+Actual: the game closes. Windows: APPCRASH c0000005, faulting module unknown, i.e. the game jumped to an address that is not code (0xC3054956), the signature of calling through a broken or freed object.
+Evidence: lhpvr-logs\game-20261212-162854.log and game-20261212-163811.log. Both times: ~6-10 s after a 0.3 s "game has control" moment at the loading pattern (16 views/10 cameras), steady frames until the end, no WARN/ERROR, no Reset, no ex_pools failure. The Windows crash report folder is admin-only. Memory use is the same with `vr.d3d9ex` on and off (~950 MB address space), so not out-of-memory. Could not reach the scene with injected input.
+Hypothesis: new in this build was `vr.d3d9ex` + `ex_pools` (managed resources become DEFAULT/DYNAMIC stand-ins, new resources while loading the next area); second suspect the view-alignment turn (pure maths, unlikely to crash).
+Fix so far: `diagnostics.crash_log` (default on) logs the exception, registers, owning modules and a rough call stack into lhpvr.log and writes a minidump to lhpvr-logs\ the next time it happens. If it crashes again the dump names the culprit; if the cause is ex_pools, fallback is `vr.d3d9ex = false` (judder returns) until fixed.
+Verified:
+
 ### BUG-009 — Dollhouse cutaway removes too much
 Severity: sev-2  Stage: 4  Status: closed (feature removed)  Reported: 2026-12-12 (user, during PLAYTEST-4)
 Actual: "far too extreme and cuts off required visual info".

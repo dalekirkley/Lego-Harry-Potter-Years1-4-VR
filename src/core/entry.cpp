@@ -16,6 +16,7 @@
 
 #include "core/config.h"
 #include "core/version_check.h"
+#include "diagnostics/crash_log.h"
 #include "diagnostics/log.h"
 
 #ifndef LHPVR_VERSION
@@ -89,6 +90,7 @@ void Start() {
     live_config::Start(g_dir + L"\\lhpvr.ini");
     game_settings::LogResult();
     const auto cfg = live_config::Get();
+    crash_log::Install();
 
     const std::string sha = Sha256File(exe);
     const ::lhpvr::KnownBuild* build = FindKnownBuild(sha);

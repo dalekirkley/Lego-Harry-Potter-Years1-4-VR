@@ -29,6 +29,7 @@
 #include "diagnostics/hitch_probe.h"
 #include "diagnostics/ex_survey.h"
 #include "render/ex_pools.h"
+#include "diagnostics/crash_log.h"
 #include "render/shader_pairs.h"
 #include "render/motion_blur.h"
 #include "render/recon.h"
@@ -283,6 +284,7 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
         lhpvr::hitch_probe::Install(*out, g_reconInstalled);
         lhpvr::ex_survey::Install(*out);
         lhpvr::shader_pairs::Install();
+        lhpvr::crash_log::Install();
     }
     return hr;
 }

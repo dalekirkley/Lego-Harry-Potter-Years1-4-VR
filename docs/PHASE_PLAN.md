@@ -7,13 +7,13 @@ Gate: hard (Stages 0–4), revisit after Stage 4
 Mode: agentic | Gate: hard | Stage 4 of 10 (Stage 0 passed 2026-12-08, Stages 1–2 passed 2026-12-09, Stage 3 passed 2026-12-12)
 
 ✅ Built and tested   Stage 0: mod loads, safety · Stage 1: tabletop view · Stage 2: stereo 3D, table in front of you · Stage 3: Steam Frame controllers as a gamepad (all buttons), hold A to fast-forward cutscenes, depth of field and motion blur off (PLAYTEST-3/3b/3c) · Stage 4 (PLAYTEST-4): table height/turn/scale in VR, cutaway removed
-🔧 Built, not yet tested   Judder fix: eye pictures go to the headset on the GPU (D3D9Ex, ~0.35 ms instead of ~4 ms per eye) · view turns to the game camera on new areas, cutscenes and camera cuts · hold-A fast-forward no longer triggers in the dormitory (PLAYTEST-4b)
+🔧 Built, not yet tested   Judder fix: eye pictures go to the headset on the GPU (D3D9Ex, ~0.35 ms instead of ~4 ms per eye) · view turns to the game camera on new areas, cutscenes and camera cuts · hold-A fast-forward no longer triggers in the dormitory · cutscenes use the default view, your own view kept apart (D-018) · crash recorder for BUG-010 (PLAYTEST-4c)
 🚧 In progress   Nothing
 ⬜ Not started   Table grabbing (5T) · wand pointer (6T) · HUD/menus/cutscenes/audio · in-VR settings · sharper eye images (Stage 9) · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
 ❓ Need from you   Nothing
-🐞 Open bugs   BUG-008 (sev-2) + BUG-001 (sev-3): judder — fix built, needs your headset check · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8
-▶ Next   You: run PLAYTEST-4b in the headset.
+🐞 Open bugs   BUG-010 (sev-1): crash after the chest blocks the door — crash recorder added, needs one more crash to find the cause · BUG-008 (sev-2) + BUG-001 (sev-3): judder — fix built, needs your headset check · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8
+▶ Next   You: run PLAYTEST-4c in the headset.
 
 ---
 
@@ -106,6 +106,7 @@ PLAYTEST-3 (2026-12-12): smear fix verified; not passed — controllers were map
 - [~] Less shader-compile stutter: pixel shaders compile on a second core alongside their vertex shaders (`render.shader_pair_precompile`, D-016); stutter probe in the log (`diagnostics.hitch_probe`); game logs archived in lhpvr-logs
 - [~] **Judder fix**: eye pictures copied GPU-to-GPU on a D3D9Ex game device (`vr.d3d9ex`, D-017; BUG-001/008), ~0.35 ms instead of ~4 ms per eye
 - [~] **View follows the game camera** at new areas, cutscene start/end and camera cuts, one step after the camera settles (`table.align_to_game_camera`, D-017)
+- [~] **Cutscenes start from the default view**; your own height/turn/scale are stored apart and come back after (`table.cutscene_default_view`, D-018)
 Exit: hours-long seated play without discomfort; Harry is never hidden behind a wall or roof for more than a moment.
 
 ### Stage 5T — Table interaction

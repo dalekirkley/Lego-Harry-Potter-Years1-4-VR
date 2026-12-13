@@ -19,6 +19,10 @@ unsigned StableCameras();
 // the steady camera count is below 12. Gameplay shows HUD portrait cameras
 // (14 in the dormitory hub, 20+ in levels); cutscenes 7, menus 7, loading 10.
 bool NonInteractive();
+// A story cutscene is playing (narrower than NonInteractive: not the pause
+// menu, menus or loading).
+bool InCutscene();
+unsigned StableCalls();
 // The game's main scene camera (world matrix, before any override) as of the
 // last completed frame; false if the last frame had none.
 bool MainCameraWorld(float out[16]);
