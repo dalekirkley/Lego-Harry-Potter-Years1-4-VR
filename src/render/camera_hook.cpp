@@ -159,6 +159,12 @@ void ProbeHistory() {
 float g_mainThisFrame[16], g_mainLast[16];
 bool g_haveMainThisFrame = false, g_haveMainLast = false;
 
+void NoteNaN(const char* what, float a, float b) {
+    static LONG n = 0;
+    const LONG k = InterlockedIncrement(&n);
+    if (k <= 20 || k % 1000 == 0) LOG_E("camera_hook: %s is not a number (%f, %f) - %ld times so far", what, a, b, k);
+}
+
 void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
     ++g_calls;
     NoteCamera(cameraWorld);
@@ -170,9 +176,12 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
         g_haveMainThisFrame = true;
     }
     if (!local) {
+        // vr.headset_lens (default on): the game draws with the headset's field
+        // of view. Off (BUG-010 test): the game keeps its own (picture zoomed in)
         float fov = 0.0f, hw = 0.0f;
-        const bool lens = tabletop::Lens(fov, hw);
-        ApplyLens(cameraWorld, lens, fov, hw);
+        const bool lens = tabletop::Lens(fov, hw) && live_config::Get()->GetBool("vr.headset_lens");
+        if (lens && !(std::isfinite(fov) && std::isfinite(hw))) NoteNaN("headset lens", fov, hw);
+        ApplyLens(cameraWorld, lens && std::isfinite(fov) && std::isfinite(hw), fov, hw);
     }
     if (!local && tabletop::Active()) {
         float replaced[16];
@@ -180,6 +189,11 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
         g_real(outView, replaced);
     } else {
         g_real(outView, cameraWorld);
+    }
+    if (!local) {  // BUG-010: never hand the game a broken (NaN/infinite) view
+        bool ok = true;
+        for (int i = 0; i < 16; ++i) ok &= std::isfinite(outView[i]) != 0;
+        if (!ok) NoteNaN(tabletop::Active() ? "table view" : "game view", outView[12], outView[13]);
     }
     if (!local && cameraWorld == g_mainPtr) motion_blur::NoteMainView(outView);
     const auto cfg = live_config::Get();

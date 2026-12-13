@@ -36,11 +36,20 @@ CreateVol_t g_vol = nullptr;
 CreateCube_t g_cube = nullptr;
 CreateVb_t g_vb = nullptr;
 CreateIb_t g_ib = nullptr;
-volatile LONG g_converted = 0, g_failed = 0;
+volatile LONG g_converted = 0, g_failed = 0, g_unlockable = 0, g_lockFails = 0;
 bool g_on = false;
 
 // Dynamic textures can't also generate their own mipmaps.
 DWORD TexUsage(DWORD u) { return (u & D3DUSAGE_AUTOGENMIPMAP) ? u : (u | D3DUSAGE_DYNAMIC); }
+
+// A stand-in without DYNAMIC can't be locked by the CPU on an Ex device: if
+// the game later locks it, the lock fails (BUG-010 suspect). Logged.
+void Unlockable(const char* what, DWORD u, UINT a, UINT b, D3DFORMAT f, HRESULT first) {
+    const LONG n = InterlockedIncrement(&g_unlockable);
+    if (n <= 20)
+        LOG_W("ex_pools: managed %s %ux%u fmt=%d usage=0x%lX got a stand-in the CPU can't lock (%s, 0x%08lX)", what, a, b, f,
+              u, (u & D3DUSAGE_AUTOGENMIPMAP) ? "auto mipmaps" : "dynamic refused", first);
+}
 
 void Failed(const char* what, HRESULT hr, UINT a, UINT b, D3DFORMAT f) {
     if (InterlockedIncrement(&g_failed) <= 20)
@@ -52,7 +61,9 @@ HRESULT STDMETHODCALLTYPE HTex(IDirect3DDevice9* d, UINT w, UINT h, UINT lv, DWO
     if (p != D3DPOOL_MANAGED) return g_tex(d, w, h, lv, u, f, p, t, s);
     InterlockedIncrement(&g_converted);
     HRESULT hr = g_tex(d, w, h, lv, TexUsage(u), f, D3DPOOL_DEFAULT, t, s);
+    const HRESULT first = hr;
     if (FAILED(hr)) hr = g_tex(d, w, h, lv, u, f, D3DPOOL_DEFAULT, t, s);
+    if (SUCCEEDED(hr) && (FAILED(first) || (u & D3DUSAGE_AUTOGENMIPMAP))) Unlockable("texture", u, w, h, f, first);
     if (FAILED(hr)) Failed("texture", hr, w, h, f);
     return hr;
 }
@@ -61,7 +72,9 @@ HRESULT STDMETHODCALLTYPE HVol(IDirect3DDevice9* d, UINT w, UINT h, UINT dp, UIN
     if (p != D3DPOOL_MANAGED) return g_vol(d, w, h, dp, lv, u, f, p, t, s);
     InterlockedIncrement(&g_converted);
     HRESULT hr = g_vol(d, w, h, dp, lv, TexUsage(u), f, D3DPOOL_DEFAULT, t, s);
+    const HRESULT first = hr;
     if (FAILED(hr)) hr = g_vol(d, w, h, dp, lv, u, f, D3DPOOL_DEFAULT, t, s);
+    if (SUCCEEDED(hr) && (FAILED(first) || (u & D3DUSAGE_AUTOGENMIPMAP))) Unlockable("volume texture", u, w, h, f, first);
     if (FAILED(hr)) Failed("volume texture", hr, w, h, f);
     return hr;
 }
@@ -70,7 +83,9 @@ HRESULT STDMETHODCALLTYPE HCube(IDirect3DDevice9* d, UINT e, UINT lv, DWORD u, D
     if (p != D3DPOOL_MANAGED) return g_cube(d, e, lv, u, f, p, t, s);
     InterlockedIncrement(&g_converted);
     HRESULT hr = g_cube(d, e, lv, TexUsage(u), f, D3DPOOL_DEFAULT, t, s);
+    const HRESULT first = hr;
     if (FAILED(hr)) hr = g_cube(d, e, lv, u, f, D3DPOOL_DEFAULT, t, s);
+    if (SUCCEEDED(hr) && (FAILED(first) || (u & D3DUSAGE_AUTOGENMIPMAP))) Unlockable("cube texture", u, e, e, f, first);
     if (FAILED(hr)) Failed("cube texture", hr, e, e, f);
     return hr;
 }
@@ -110,21 +125,32 @@ void NoteLock(int k, DWORD fl, void* caller, DWORD pool) {
     if (InterlockedIncrement(&g_readShown) <= 12)
         LOG_W("ex_pools: game READ-locks a %s (pool %lu, flags 0x%lX) from %p", kKind[k], pool, fl, caller);
 }
+void LockFailed(int k, HRESULT hr, DWORD fl, void* caller) {
+    if (InterlockedIncrement(&g_lockFails) <= 20)
+        LOG_E("ex_pools: the game's lock of a %s FAILED (0x%08lX, flags 0x%lX) from %p - it may write through a bad pointer",
+              kKind[k], hr, fl, caller);
+}
 HRESULT STDMETHODCALLTYPE HVbLock(IDirect3DVertexBuffer9* b, UINT o, UINT n, void** p, DWORD fl) {
     D3DVERTEXBUFFER_DESC d{};
     b->GetDesc(&d);
     NoteLock(0, fl, _ReturnAddress(), d.Pool);
-    return g_vbLock(b, o, n, p, fl);
+    const HRESULT hr = g_vbLock(b, o, n, p, fl);
+    if (FAILED(hr)) LockFailed(0, hr, fl, _ReturnAddress());
+    return hr;
 }
 HRESULT STDMETHODCALLTYPE HIbLock(IDirect3DIndexBuffer9* b, UINT o, UINT n, void** p, DWORD fl) {
     D3DINDEXBUFFER_DESC d{};
     b->GetDesc(&d);
     NoteLock(1, fl, _ReturnAddress(), d.Pool);
-    return g_ibLock(b, o, n, p, fl);
+    const HRESULT hr = g_ibLock(b, o, n, p, fl);
+    if (FAILED(hr)) LockFailed(1, hr, fl, _ReturnAddress());
+    return hr;
 }
 HRESULT STDMETHODCALLTYPE HTexLock(IDirect3DTexture9* t, UINT lv, D3DLOCKED_RECT* r, const RECT* rc, DWORD fl) {
     NoteLock(2, fl, _ReturnAddress(), 0);
-    return g_texLock(t, lv, r, rc, fl);
+    const HRESULT hr = g_texLock(t, lv, r, rc, fl);
+    if (FAILED(hr)) LockFailed(2, hr, fl, _ReturnAddress());
+    return hr;
 }
 
 int Hook(void* target, void* detour, void** orig) {
@@ -168,8 +194,8 @@ void LogStats() {
     if (now - last < 10000) return;
     last = now;
     if (g_on)
-        LOG_I("ex_pools: %ld managed resources given stand-ins, %ld failed; locks vb/ib/tex %ld/%ld/%ld, of which read-only %ld/%ld/%ld",
-              g_converted, g_failed, g_locks[0], g_locks[1], g_locks[2], g_readLocks[0], g_readLocks[1], g_readLocks[2]);
+        LOG_I("ex_pools: %ld managed resources given stand-ins (%ld not lockable), %ld failed; lock failures %ld; locks vb/ib/tex %ld/%ld/%ld, of which read-only %ld/%ld/%ld",
+              g_converted, g_unlockable, g_failed, g_lockFails, g_locks[0], g_locks[1], g_locks[2], g_readLocks[0], g_readLocks[1], g_readLocks[2]);
 }
 
 }  // namespace lhpvr::ex_pools

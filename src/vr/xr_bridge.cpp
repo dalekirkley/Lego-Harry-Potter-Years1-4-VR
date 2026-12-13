@@ -834,8 +834,13 @@ void OnPresent(IDirect3DDevice9* game) {
             SetNext(Kind::None, 0, {});
         return;
     }
-    // flat screen: copy at most one frame per headset frame, never hold the game
-    if (ReadRequest(req) && req.frameId != g_lastDone)
+    // flat screen (menus, loading, cutscene screen). vr.flat_pace (default on):
+    // one game frame per headset frame, holding the game (<= 20 ms) like stereo
+    // does, so animation steps evenly at the headset's rate; off: never hold
+    // the game and copy at most one frame per headset frame (game runs
+    // unlimited, motion choppy - PLAYTEST-4d)
+    static const bool pace = live_config::Get()->GetBool("vr.flat_pace");
+    if ((pace ? NextRequest(g_lastDone, req) : ReadRequest(req)) && req.frameId != g_lastDone)
         SetNext(Kind::Mono, 0, req);
     else
         SetNext(Kind::None, 0, {});

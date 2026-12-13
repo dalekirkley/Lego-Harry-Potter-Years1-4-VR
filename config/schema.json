@@ -10,6 +10,8 @@
     "vr.copy_worker":             { "type": "bool",  "default": false, "section": "Rendering", "label": "Copy eye images on a worker thread (experimental; needs game restart)" },
     "vr.upload_worker":           { "type": "bool",  "default": false, "section": "Rendering", "label": "Upload eye pictures on a helper thread (experimental, measured no gain on classic D3D9; needs game restart)" },
     "vr.d3d9ex":                  { "type": "bool",  "default": true,  "section": "Rendering", "label": "Share eye pictures with the headset on the graphics card (D3D9Ex; removes the per-eye copies; needs game restart)" },
+    "vr.flat_pace":               { "type": "bool",  "default": true,  "section": "Rendering", "label": "Menus, loading and the cutscene screen run at the headset's frame rate (smooth); off: the game runs unlimited" },
+    "vr.headset_lens":           { "type": "bool",  "default": true,  "section": "Rendering", "label": "The game draws with the headset's field of view (off: test only, the picture looks zoomed in)" },
     "input.vr_controllers":       { "type": "bool",  "default": true,  "section": "Input", "label": "Play with the VR controllers (they act as a gamepad)" },
     "input.swap_hands_combo":     { "type": "bool",  "default": true,  "section": "Input", "label": "Hold both grips + both triggers for 2 s to swap hands" },
     "input.vr_rumble":            { "type": "bool",  "default": true,  "section": "Input", "label": "Controller rumble when the game rumbles" },

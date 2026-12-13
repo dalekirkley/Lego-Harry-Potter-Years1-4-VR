@@ -12,8 +12,8 @@ Mode: agentic | Gate: hard | Stage 4 of 10 (Stage 0 passed 2026-12-08, Stages 1�
 ⬜ Not started   Table grabbing (5T) · wand pointer (6T) · HUD/menus/cutscenes/audio · in-VR settings · sharper eye images (Stage 9) · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
 ❓ Need from you   Nothing
-🐞 Open bugs   BUG-010 (sev-1): crash after the chest blocks the door — caught: a game use-after-free that only happens with the smooth picture path (`vr.d3d9ex`); fix attempt built (game no longer sees the new path's "window covered" code) · BUG-008 (sev-2) + BUG-001 (sev-3): judder — fix built, needs your headset check · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8
-▶ Next   You: run PLAYTEST-4d in the headset (Slot 1).
+🐞 Open bugs   BUG-010 (sev-1): crash after the chest blocks the door — caught: a game use-after-free that only happens with the smooth picture path (`vr.d3d9ex`); still crashes; only in the headset, so testing the headset lens next · BUG-008 (sev-2) + BUG-001 (sev-3): judder — fix built, needs your headset check · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8
+▶ Next   You: run PLAYTEST-4e in the headset (Slot 1).
 
 ---
 
