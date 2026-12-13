@@ -21,3 +21,9 @@
 | 7 | Anything else that looks wrong: take a snapshot | A buzz | |
 
 Then tell me "done", whether the play-area size feels right, and anything that looked off.
+
+## Result (2026-12-13, user)
+- Return To Play Area: triggered (log: "head left the play area" at 0.45 m sideways) but "should present correctly in VR, so they align with headset, and the trigger ... needs to be more aggressive" → D-027 (headset-fixed layers, 20 cm).
+- App name: "still called F.E.A.R VR in Steam VR" → SteamVR logged the new name since 13:14; its dashboard cached the old one (SteamVR running since 2026-12-12 21:26). Restart SteamVR (PLAYTEST-4p step 1).
+- Portraits: "still wrong, no change at all" → BUG-015 new lead. No snapshots were taken (no adjust-mode lines in the log).
+- New asks: SteamVR-based resolution + supersampling 0.5–2.5 (D-027); FSR 3 / DLSS look-into (D-028).

@@ -31,7 +31,10 @@ void ResetFade();
 void SaveFade();  // to lhpvr.ini
 // Values to show on screen now (false: nothing to show); u, v = where in the
 // eye picture (0..1) the game camera's centre is.
-bool FadeReadout(float& window, float& soft, float& u, float& v);
+bool FadeReadout(float& window, float& soft, float& u, float& v, float& ss);
+// vr.supersampling, adjusted in VR (left stick while holding the adjust grip);
+// saved with the fade values, used from the next start. True at a limit.
+bool AdjustSupersampling(float delta);
 
 // Replace one BuildView input camera. `frameMain` is this frame's main scene
 // camera as the game made it; cameras that differ from it (e.g. a pass offset

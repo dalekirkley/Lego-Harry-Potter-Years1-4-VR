@@ -1,3 +1,5 @@
+#include <windows.h>
+#include <cstdio>
 #include "core/game_settings.h"
 
 #include <string>
@@ -111,6 +113,46 @@ void ApplyEarly(HMODULE self) {
     const std::string& res = cfg.GetString("vr.render_resolution");
     const char* w = res == "1440p" ? "2560" : res == "4k" ? "3840" : res == "5k" ? "5120" : "";
     const char* h = res == "1440p" ? "1440" : res == "4k" ? "2160" : res == "5k" ? "2880" : "";
+    // "steamvr" (default): SteamVR's recommended eye height x vr.supersampling,
+    // 16:9 wide. The headset program writes the recommendation to
+    // lhpvr-eye-size.txt each run; the first run ever uses 2216 (Steam Frame).
+    char sw[16] = {}, sh[16] = {};
+    if (res == "steamvr") {
+        unsigned rw = 0, rh = 0;
+        FILE* f = nullptr;
+        if (_wfopen_s(&f, (dir + L"\\lhpvr-eye-size.txt").c_str(), L"r") == 0 && f) {
+            if (fscanf_s(f, "recommended %u %u", &rw, &rh) != 2) rh = 0;
+            fclose(f);
+        }
+        if (rh < 256 || rh > 8192) rh = 2216;
+        const double ss = cfg.GetFloat("vr.supersampling");
+        unsigned gh = static_cast<unsigned>(rh * ss + 0.5);
+        if (gh < 540) gh = 540;
+        if (gh > 4320) gh = 4320;  // 8K-wide 16:9 is the most a D3D9 back buffer may be here
+        // Full screen only takes sizes the monitor lists (the game falls back
+        // to its old size otherwise, seen 2026-12-13: 3936x2216 -> 3840x2160),
+        // so snap to the nearest 16:9 size Windows reports for this monitor.
+        unsigned gw = (gh * 16 / 9) & ~7u;
+        {
+            const unsigned want = gh;
+            unsigned bestH = 0;
+            DEVMODEW dm{};
+            dm.dmSize = sizeof(dm);
+            for (DWORD i = 0; EnumDisplaySettingsW(nullptr, i, &dm); ++i) {
+                const unsigned mw = dm.dmPelsWidth, mh = dm.dmPelsHeight;
+                if (mw * 9 != mh * 16) continue;
+                const unsigned d = mh > want ? mh - want : want - mh;
+                const unsigned bd = bestH > want ? bestH - want : want - bestH;
+                if (bestH == 0 || d < bd || (d == bd && mh > bestH)) bestH = mh;
+            }
+            if (bestH) gh = bestH, gw = bestH * 16 / 9;
+        }
+        snprintf(sw, sizeof(sw), "%u", gw);
+        snprintf(sh, sizeof(sh), "%u", gh);
+        w = sw, h = sh;
+        g_lines.push_back("game settings: picture size from SteamVR: " + std::to_string(rh) + " recommended x " +
+                          std::to_string(ss).substr(0, 4) + " supersampling -> nearest screen size " + sw + "x" + sh);
+    }
     const bool resOn = modOn && *w;
     const std::vector<pcconfig::Override> overrides = {
         {"ScreenWidth", resOn ? w : "1920", resOn},

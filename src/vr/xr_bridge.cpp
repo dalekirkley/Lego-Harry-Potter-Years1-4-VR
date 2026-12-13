@@ -205,8 +205,9 @@ bool LaunchHost() {
     const std::wstring logs = dir + L"\\lhpvr-logs";
     CreateDirectoryW(logs.c_str(), nullptr);
     wchar_t cmd[1024];
-    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --log-dir \"%ls\"", exe.c_str(),
-             static_cast<unsigned long long>(g_session), logs.c_str());
+    const double ss = live_config::Get()->GetFloat("vr.supersampling");
+    swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --supersampling %.2f --log-dir \"%ls\"",
+             exe.c_str(), static_cast<unsigned long long>(g_session), ss, logs.c_str());
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};

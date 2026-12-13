@@ -52,6 +52,9 @@ float g_lensFov = 0.0f, g_lensHw = 0.0f;
 // play.outside_view_window / _fade_width, adjustable in VR (hold the adjust
 // grip, right stick) with the numbers shown on screen (osd.cpp)
 float g_fadeWindow = 2.5f, g_fadeSoft = 1.0f, g_fadeSeenW = -1.0f, g_fadeSeenS = -1.0f;
+float g_ss = -1.0f;
+float g_testAway = 0.0f;  // lhpvr_adjust "away v" (offline tests)
+DWORD g_testAwaySince = 0;  // vr.supersampling as adjusted in VR (applies at the next start)
 DWORD g_osdSince = 0;  // when the readout was last asked for
 bool g_osdAsked = false;
 float g_osdU = 0.5f, g_osdV = 0.4f;
@@ -294,13 +297,17 @@ void OnPresent() {
                 const float r = static_cast<float>(cfg->GetFloat("play.area_radius_m"));
                 const float hgt = static_cast<float>(cfg->GetFloat("play.area_height_m"));
                 const float beyond = std::max(std::sqrt(dx * dx + dz * dz) - r, std::fabs(dy) - hgt);
-                away = std::min(1.0f, std::max(0.0f, beyond / 0.10f));  // fully black 10 cm past the edge
+                away = std::min(1.0f, std::max(0.0f, beyond / 0.05f));  // fully black 5 cm past the edge
                 static bool wasAway = false;
                 if ((away >= 1.0f) != wasAway) {
                     wasAway = away >= 1.0f;
                     LOG_I("tabletop: head %s the play area (%.2f m sideways, %.2f m up/down from where you recentred)",
                           wasAway ? "left" : "back in", std::sqrt(dx * dx + dz * dz), dy);
                 }
+            }
+            if (g_testAway > 0.0f) {
+                if (time_scale::RealTicks() - g_testAwaySince < 5000) away = std::max(away, g_testAway);
+                else g_testAway = 0.0f;
             }
             float gfov = 0.0f, ghw = 0.0f;
             const bool windowFade = cfg->GetBool("play.outside_view_fade");
@@ -451,17 +458,39 @@ void ResetFade() {
 void SaveFade() {
     char w[32], sft[32];
     AcquireSRWLockExclusive(&g_lock);
+    if (g_fadeSeenW < 0.0f) {  // not read from lhpvr.ini yet (no headset frame so far): keep what it says
+        const auto cfg = live_config::Get();
+        g_fadeWindow = g_fadeSeenW = static_cast<float>(cfg->GetFloat("play.outside_view_window"));
+        g_fadeSoft = g_fadeSeenS = static_cast<float>(cfg->GetFloat("play.outside_view_fade_width"));
+    }
     snprintf(w, sizeof(w), "%.2f", g_fadeWindow);
     snprintf(sft, sizeof(sft), "%.2f", g_fadeSoft);
     g_fadeWindow = g_fadeSeenW = std::strtof(w, nullptr);  // what the file will say
     g_fadeSoft = g_fadeSeenS = std::strtof(sft, nullptr);
     ReleaseSRWLockExclusive(&g_lock);
-    const bool ok = live_config::Save({{"play.outside_view_window", w}, {"play.outside_view_fade_width", sft}});
-    LOG_I("tabletop: saved view window %s, edge %s%s", w, sft, ok ? "" : " - FAILED to write lhpvr.ini");
+    char ss[32];
+    AcquireSRWLockShared(&g_lock);
+    const float ssNow = g_ss >= 0.0f ? g_ss : static_cast<float>(live_config::Get()->GetFloat("vr.supersampling"));
+    ReleaseSRWLockShared(&g_lock);
+    snprintf(ss, sizeof(ss), "%.2f", ssNow);
+    const bool ok = live_config::Save({{"play.outside_view_window", w}, {"play.outside_view_fade_width", sft}, {"vr.supersampling", ss}});
+    LOG_I("tabletop: saved view window %s, edge %s, supersampling %s (next start)%s", w, sft, ss, ok ? "" : " - FAILED to write lhpvr.ini");
 }
 
-bool FadeReadout(float& window, float& soft, float& u, float& v) {
+bool AdjustSupersampling(float delta) {
+    bool hit = false;
+    AcquireSRWLockExclusive(&g_lock);
+    if (g_ss < 0.0f) g_ss = static_cast<float>(live_config::Get()->GetFloat("vr.supersampling"));
+    g_ss = Clamp(g_ss + delta, 0.5f, 2.5f, hit);
+    g_osdSince = time_scale::RealTicks();
+    g_osdAsked = true;
+    ReleaseSRWLockExclusive(&g_lock);
+    return hit;
+}
+
+bool FadeReadout(float& window, float& soft, float& u, float& v, float& ss) {
     AcquireSRWLockShared(&g_lock);
+    ss = g_ss >= 0.0f ? g_ss : static_cast<float>(live_config::Get()->GetFloat("vr.supersampling"));
     // elapsed time, not a deadline: safe however long the PC has been on
     const bool show = g_gameViewNow && g_osdAsked && time_scale::RealTicks() - g_osdSince < 3000;
     window = g_fadeWindow, soft = g_fadeSoft, u = g_osdU, v = g_osdV;
@@ -513,6 +542,20 @@ void PollAdjustFile() {
         // "fade window_factor edge_delta": what the right stick does in the game-camera view
         const bool hit = AdjustFade(h, t);
         LOG_I("tabletop: test fade adjust x%.3f, %+.3f%s", h, t, hit ? " (hit a limit)" : "");
+        SaveFade();
+        return;
+    }
+    if (strncmp(buf, "away ", 5) == 0 && sscanf_s(buf + 5, "%f", &h) == 1) {
+        // "away v": act as if the head were v (0..1) out of the play area for 5 s
+        g_testAway = std::min(1.0f, std::max(0.0f, h));
+        g_testAwaySince = now;
+        LOG_I("tabletop: test away %.2f for 5 s", g_testAway);
+        return;
+    }
+    if (strncmp(buf, "ss ", 3) == 0 && sscanf_s(buf + 3, "%f", &h) == 1) {
+        // "ss delta": what the left stick does while adjusting
+        const bool hit = AdjustSupersampling(h);
+        LOG_I("tabletop: test supersampling %+.2f%s", h, hit ? " (hit a limit)" : "");
         SaveFade();
         return;
     }

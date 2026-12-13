@@ -31,7 +31,7 @@ const Glyph kFont[] = {
     {'W', {0x11, 0x11, 0x11, 0x15, 0x15, 0x15, 0x0A}}, {'I', {0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E}},
     {'N', {0x11, 0x11, 0x19, 0x15, 0x13, 0x11, 0x11}}, {'D', {0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C}},
     {'O', {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E}}, {'E', {0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F}},
-    {'G', {0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F}},
+    {'G', {0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F}}, {'S', {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E}},
 };
 
 const Glyph* Find(char c) {
@@ -61,19 +61,20 @@ void TextRects(const char* text, LONG x, LONG y, LONG px, std::vector<D3DRECT>& 
 }  // namespace
 
 void OnPresent(IDirect3DDevice9* dev) {
-    float window = 0, soft = 0, u = 0, v = 0;
-    if (!tabletop::FadeReadout(window, soft, u, v)) return;
+    float window = 0, soft = 0, u = 0, v = 0, ss = 1;
+    if (!tabletop::FadeReadout(window, soft, u, v, ss)) return;
     IDirect3DSurface9* bb = nullptr;
     IDirect3DSurface9* rt = nullptr;
     if (SUCCEEDED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb)) && SUCCEEDED(dev->GetRenderTarget(0, &rt)) &&
         bb == rt) {  // only when the back buffer is bound (it is at Present); never rebind on a pure device
         D3DSURFACE_DESC d{};
         bb->GetDesc(&d);
-        char l1[32], l2[32];
+        char l1[32], l2[32], l3[32];
         snprintf(l1, sizeof(l1), "WINDOW %.2f", window);
         snprintf(l2, sizeof(l2), "EDGE %.2f", soft);
+        snprintf(l3, sizeof(l3), "SS %.2f", ss);
         const LONG px = d.Height / 180 > 2 ? d.Height / 180 : 2;
-        const LONG w = 11 * 6 * px, h = 2 * 9 * px;
+        const LONG w = 11 * 6 * px, h = 3 * 9 * px;
         LONG x = static_cast<LONG>(u * d.Width) - w / 2;
         LONG y = static_cast<LONG>(v * d.Height) - h - 6 * px;  // just above where the game camera looks
         if (x < 0) x = 0;
@@ -86,6 +87,7 @@ void OnPresent(IDirect3DDevice9* dev) {
         rects.clear();
         TextRects(l1, x, y, px, rects);
         TextRects(l2, x, y + 9 * px, px, rects);
+        TextRects(l3, x, y + 18 * px, px, rects);
         if (!rects.empty()) dev->Clear(static_cast<DWORD>(rects.size()), rects.data(), D3DCLEAR_TARGET, D3DCOLOR_XRGB(255, 230, 120), 1.0f, 0);
     }
     if (rt) rt->Release();

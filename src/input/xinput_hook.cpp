@@ -171,6 +171,10 @@ void TableAdjust(FearVrInputState& s) {
             hit = tabletop::AdjustFade(std::exp(ry * 0.47f * dt), rx * 0.2f * dt);
             changed = true;
         }
+        if (ly != 0.0f) {  // left stick up/down: supersampling, 0.5 per second
+            hit |= tabletop::AdjustSupersampling(ly * 0.5f * dt);
+            changed = true;
+        }
     } else if (rx != 0.0f || ry != 0.0f || ly != 0.0f) {
         hit = tabletop::Adjust(ry * 0.25f * dt,            // 25 cm/s
                                -rx * 30.0f * dt,           // 30 deg/s
