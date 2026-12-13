@@ -100,6 +100,7 @@ void OnPresent() {
 }
 
 void SetHoldScale(double s) { g_hold = s; }
+double Applied() { return g_applied; }
 
 int64_t RealQpc() {
     LARGE_INTEGER q;

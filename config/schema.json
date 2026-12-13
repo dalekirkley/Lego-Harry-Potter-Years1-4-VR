@@ -32,6 +32,7 @@
     "dev.mem_scan":               { "type": "bool",  "default": false, "section": "Diagnostics", "label": "Developer: memory scanner for finding game values (trigger file lhpvr_scan)" },
     "render.shader_pair_precompile": { "type": "bool", "default": true, "section": "Rendering", "label": "Less stutter when the game meets a new shader: compile each pixel shader on a spare CPU core alongside its vertex shader" },
     "diagnostics.hitch_probe":    { "type": "bool",  "default": true,  "section": "Diagnostics", "label": "Log slow (stuttering) frames and what happened in them: shader compiles, new textures, mod work" },
+    "game.collision_guard":       { "type": "bool",  "default": true,  "section": "Game", "label": "Skip the game's collision update for an object whose shape was already deleted (stops the BUG-010 crash)" },
     "diagnostics.crash_log":      { "type": "bool",  "default": true,  "section": "Diagnostics", "label": "On a crash, write details to lhpvr.log and a crash dump to lhpvr-logs" },
     "diagnostics.recon":          { "type": "bool",  "default": false, "section": "Diagnostics", "label": "Developer recon: shader names + frame dumps (needs game restart)" },
     "render.force_windowed":      { "type": "bool",  "default": false, "section": "Rendering", "label": "Run the game in a window (developer aid; needs game restart)" },

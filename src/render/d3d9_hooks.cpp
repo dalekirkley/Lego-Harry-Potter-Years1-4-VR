@@ -30,6 +30,7 @@
 #include "diagnostics/ex_survey.h"
 #include "render/ex_pools.h"
 #include "diagnostics/crash_log.h"
+#include "game/collision_guard.h"
 #include "render/shader_pairs.h"
 #include "render/motion_blur.h"
 #include "render/recon.h"
@@ -199,9 +200,9 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     lhpvr::mem_scan::OnPresent();
 
     {   // frame rate, every 10 s (performance checks)
-        static DWORD fpsTick = GetTickCount();
+        static DWORD fpsTick = lhpvr::time_scale::RealTicks();  // real time: fast-forward scales GetTickCount
         static uint32_t fpsFrames = 0;
-        const DWORD now = GetTickCount();
+        const DWORD now = lhpvr::time_scale::RealTicks();
         if (now - fpsTick >= 10000) {
             LOG_I("fps: %.1f game frames/s", (frame - fpsFrames) * 1000.0 / (now - fpsTick));
             fpsTick = now;
@@ -301,6 +302,7 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
                  reinterpret_cast<void**>(&g_realTestCoop), "IDirect3DDevice9::TestCooperativeLevel");
         g_deviceHooked = ok ? 1 : 0;
         lhpvr::camera_hook::Install();
+        lhpvr::collision_guard::Install();
         lhpvr::motion_blur::Install(*out);
         lhpvr::xinput_hook::Install();
         lhpvr::time_scale::Install();

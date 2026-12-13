@@ -9,6 +9,7 @@
 #include <string>
 
 #include "core/config.h"
+#include "core/time_scale.h"
 #include "core/entry.h"
 #include "core/system_d3d9.h"
 #include "diagnostics/log.h"
@@ -659,8 +660,8 @@ bool NextRequest(uint64_t finishedId, FearVrRenderRequest& out) {
 }
 
 void LogStats() {
-    static DWORD last = GetTickCount();
-    const DWORD now = GetTickCount();
+    static DWORD last = time_scale::RealTicks();
+    const DWORD now = time_scale::RealTicks();
     if (now - last < 10000) return;
     last = now;
     LOG_I("xr_bridge: host=%s stereo_pairs=%llu flat_frames=%llu dropped=%llu wait_timeouts=%llu copy_avg=%.2fms copy_max=%.2fms (unused %.2f collect %.2f upload %.2f publish %.2f)",
@@ -839,7 +840,10 @@ void OnPresent(IDirect3DDevice9* game) {
     // does, so animation steps evenly at the headset's rate; off: never hold
     // the game and copy at most one frame per headset frame (game runs
     // unlimited, motion choppy - PLAYTEST-4d)
-    static const bool pace = live_config::Get()->GetBool("vr.flat_pace");
+    // Not while fast-forwarding: at x4 game speed, 72 paced frames each jump 4
+    // frames of animation (choppy, PLAYTEST-4e); unlimited frames stay smooth.
+    static const bool paceOn = live_config::Get()->GetBool("vr.flat_pace");
+    const bool pace = paceOn && time_scale::Applied() <= 1.0;
     if ((pace ? NextRequest(g_lastDone, req) : ReadRequest(req)) && req.frameId != g_lastDone)
         SetNext(Kind::Mono, 0, req);
     else

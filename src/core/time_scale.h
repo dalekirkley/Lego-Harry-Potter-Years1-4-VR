@@ -12,6 +12,8 @@ bool Install();
 void OnPresent();  // applies dev.time_scale (developer) or the hold-to-fast-forward speed
 // Player fast-forward (cutscene_ff): 1 = normal; overrides dev.time_scale while > 1.
 void SetHoldScale(double s);
+// The game-clock speed in effect now (1 = normal).
+double Applied();
 // Real (unscaled) clocks for the mod's own timing - table smoothing, combos.
 int64_t RealQpc();
 uint32_t RealTicks();
