@@ -11,6 +11,7 @@
 #include "core/config.h"
 #include "diagnostics/log.h"
 #include "render/tabletop.h"
+#include "vr/xr_bridge.h"
 
 namespace lhpvr::motion_blur {
 namespace {
@@ -45,7 +46,9 @@ HRESULT STDMETHODCALLTYPE HookSetVSConstF(IDirect3DDevice9* d, UINT start, const
     if (const Tap tap = g_tap.load()) tap(start, data, count);
     if (data && start <= kPrevViewReg && start + count >= kPrevViewReg + 3) ++g_uploads;
     if (data && g_haveThis && g_havePrev && start <= kPrevViewReg && start + count >= kPrevViewReg + 3 &&
-        tabletop::Active() && live_config::Get()->GetBool("render.no_motion_blur")) {
+        // whenever the headset is in use, not only on the table: the cutscene
+        // screen showed the game's blur as ghosting (PLAYTEST-4g)
+        (tabletop::Active() || xr_bridge::HostConnected()) && live_config::Get()->GetBool("render.no_motion_blur")) {
         const float* rows = data + (kPrevViewReg - start) * 4;
         if (MatchesTransposed(rows, g_viewPrev) && !MatchesTransposed(rows, g_viewThis)) {
             float copy[64 * 4];

@@ -14,6 +14,10 @@ Fix:
 Verified:
 ```
 
+### BUG-011 — Ghosting in cutscenes on the flat screen
+Severity: sev-3  Stage: 4  Status: fix built  Reported: 2026-12-12 (user, PLAYTEST-4g)
+Actual: "the cutscene that plays after you load the save has frame ghosting". Cause: `render.no_motion_blur` only acted while the table view was active; on the cutscene screen (D-019) the game's own motion blur came back. Fix: it now acts whenever the headset host is connected. Verify: PLAYTEST-4h step 2.
+
 ### BUG-010 — Game crashes in the second scene after the chest blocks the door
 Severity: sev-1  Stage: 4  Status: open (crash recorder added, waiting for the next crash)  Reported: 2026-12-12 (user, PLAYTEST-4b)
 Repro: Year 1, The Magic Begins: after the chest blocks the door, the next area. Crashed twice in the same spot (16:28:59 and 16:38:20).
@@ -27,6 +31,7 @@ PLAYTEST-4d: still crashed (20:03:35, same site, 67 s after the event; no "windo
 PLAYTEST-4e: crashed with the lens off (so not the lens); no NaN ever logged; no fast-forward near any crash; controller values clean. Code: exe+4F3FB0 is slot 4 of collision node class (vtable C85F9C): gets the world box of shape [this+0x10] (exe+4EC530, which calls shape vtable+0x44), updates the node, then tests its neighbours. The shape is deleted while the node still points at it.
 Fix: `game.collision_guard` (default on) hooks exe+4F3FB0 (code bytes checked) and skips the update when the shape's vtable or its +0x44 method is not inside the exe image; logged as `collision_guard: skipped ...`. Never fired in normal Slot 1 play. Root cause (why only in the headset) still unknown; the log count will show how often it happens. PLAYTEST-4f.
 PLAYTEST-4f: still crashed. The guard fired once (20:30:39.766) and the game crashed in the same second at another address (Windows: fault offset 0x1ee3e65a, module unknown) - the deleted object is referenced from several places, so the guard can't save it; the cure has to stop the early delete. The crash recorder missed this one (another crash filter had replaced ours): it now re-installs itself every 5 s. Next suspect: alternate-eye rendering moves the game camera between two spots every frame, so objects at the edge of view flicker seen/unseen at 144 Hz; LEGO games delete some objects when unseen. Test: PLAYTEST-4g with `vr.debug_same_eyes = true`.
+PLAYTEST-4g: still crashed with both eyes from one spot (so not alternate-eye rendering). Guard fired again ~10 s after the 0.3 s event, then a crash the recorder didn't log (likely memory already damaged). Ruled out so far: vr.d3d9ex pool changes, Present codes, lens, alternate eyes, controller value ranges, fast-forward, NaN in camera. Next: reproduce on Claude's side - `diagnostics.input_log` records what the game is told (buttons, stick directions) so the user's route to the crash can be replayed (PLAYTEST-4h).
 Verified:
 
 ### BUG-009 — Dollhouse cutaway removes too much

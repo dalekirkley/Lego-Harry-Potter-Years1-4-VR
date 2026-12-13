@@ -181,6 +181,32 @@ void TableAdjust(FearVrInputState& s) {
     s.buttons &= ~(FEARVR_IB_LEFT_STICK | FEARVR_IB_RIGHT_STICK);
 }
 
+// diagnostics.input_log (BUG-010): what the game was told, as it changes -
+// buttons, left/right stick direction (8-way, coarse) and triggers - so a
+// headset session can be replayed. Small: one line per change.
+const char* Dir8(SHORT x, SHORT y) {
+    const float fx = x / 32767.0f, fy = y / 32767.0f;
+    if (fx * fx + fy * fy < 0.25f * 0.25f) return "-";
+    static const char* const k[8] = {"E", "NE", "N", "NW", "W", "SW", "S", "SE"};
+    const float a = std::atan2(fy, fx);
+    int i = static_cast<int>(std::floor((a + 3.14159265f / 8) / (3.14159265f / 4)));
+    return k[(i % 8 + 8) % 8];
+}
+void LogInput(const XINPUT_GAMEPAD& pad) {
+    if (!live_config::Get()->GetBool("diagnostics.input_log")) return;
+    static WORD lastB = 0xFFFF;
+    static const char* lastL = "";
+    static const char* lastR = "";
+    static bool lastLT = false, lastRT = false;
+    const char* l = Dir8(pad.sThumbLX, pad.sThumbLY);
+    const char* rr = Dir8(pad.sThumbRX, pad.sThumbRY);
+    const bool lt = pad.bLeftTrigger > 64, rt = pad.bRightTrigger > 64;
+    if (pad.wButtons == lastB && l == lastL && rr == lastR && lt == lastLT && rt == lastRT) return;
+    lastB = pad.wButtons, lastL = l, lastR = rr, lastLT = lt, lastRT = rt;
+    LOG_I("input: buttons 0x%04X left %s right %s LT %d RT %d (cameras %u)", pad.wButtons, l, rr, lt, rt,
+          camera_hook::CamerasLastFrame());
+}
+
 // Pad 0 as the game sees it = real gamepad + VR controllers (input.vr_controllers)
 // + developer test scripts (dev.input_inject), merged.
 DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
@@ -247,6 +273,7 @@ DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
         r = ERROR_SUCCESS;
     }
     state->Gamepad = pad;
+    LogInput(pad);
     return r;
 }
 
