@@ -178,3 +178,10 @@ Date: 2026-12-13. User after PLAYTEST-4n.
 - Host patches now reset + reapply in order when the patch set changes (0003 and 0004 touch the same lines; cmake/fearvr_patches.cmake).
 - Snapshot button: hold the adjust grip, click the left stick -> both eye pictures (lhpvr-logs\snap-*.bmp) and every camera of that moment in the log. For BUG-015 and BUG-018, which can't be reached from the save on Claude's PC.
 
+### D-026 — "Return To Play Area" in the game's own font
+Date: 2026-12-13. User: "Yes, find a way" (to using the game's font).
+- No unpacker installed. Instead `dev.texture_dump` (off by default, local only) saved the textures the game fills at boot; texture #5, 512x512 DXT5, is the menu font (white letters with a dark border baked into the alpha). Its CRC-32 is 0x1A5DAC5A.
+- At every start the mod watches 512x512 DXT5 textures as the game fills them (only while `play.return_to_area` is on); when the CRC matches, it decodes the 14 letters it needs (boxes measured from the dump, `src/render/game_font.cpp`), lays out "Return To Play Area", and writes `lhpvr-message.bmp` next to the game: letters from the colour, border from the alpha. The host (patch 0005) picks that file up within 2 s and uses it instead of the stand-in font.
+- Nothing of the game's is in the repository or shipped: the picture is made on the player's PC from their own copy. Another build or language gives another CRC -> no file -> stand-in font (Palatino), logged by its absence of the "game_font: found" line. The 82 MB dump was deleted after use; the uninstaller removes lhpvr-message.bmp and any lhpvr-texdump\.
+- Checked: the mod finds the font at boot and the picture matches the game's lettering. The host loading it is checked by reading only (it draws only with the headset awake).
+

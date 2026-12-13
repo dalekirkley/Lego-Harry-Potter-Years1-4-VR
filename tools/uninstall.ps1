@@ -7,7 +7,7 @@ param(
     [switch]$KeepSettings
 )
 $ErrorActionPreference = 'Stop'
-$modFiles = @('d3d9.dll', 'lhpvr-host.exe', 'lhpvr.log', 'lhpvr_safe_mode', 'lhpvr_safe_mode.txt', 'lhpvr_shot.bmp')
+$modFiles = @('d3d9.dll', 'lhpvr-host.exe', 'lhpvr.log', 'lhpvr_safe_mode', 'lhpvr_safe_mode.txt', 'lhpvr_shot.bmp', 'lhpvr_shot2.bmp', 'lhpvr-message.bmp')
 if (-not $KeepSettings) { $modFiles += 'lhpvr.ini' }
 Get-Process lhpvr-host -ErrorAction SilentlyContinue | Stop-Process -Force
 foreach ($f in $modFiles) {
@@ -16,6 +16,8 @@ foreach ($f in $modFiles) {
 }
 $logs = Join-Path $GameDir 'lhpvr-logs'
 if (Test-Path $logs) { Remove-Item $logs -Recurse -Force; Write-Output 'removed lhpvr-logs\' }
+$dump = Join-Path $GameDir 'lhpvr-texdump'
+if (Test-Path $dump) { Remove-Item $dump -Recurse -Force; Write-Output 'removed lhpvr-texdump\' }
 
 $bad = 0
 $expected = @{}

@@ -16,7 +16,13 @@
 #include <intrin.h>
 
 #include "MinHook.h"
+#include "core/config.h"
+#include "core/entry.h"
 #include "diagnostics/log.h"
+#include "render/game_font.h"
+
+#include <cstdint>
+#include <cstdio>
 
 namespace lhpvr::ex_pools {
 namespace {
@@ -146,11 +152,108 @@ HRESULT STDMETHODCALLTYPE HIbLock(IDirect3DIndexBuffer9* b, UINT o, UINT n, void
     if (FAILED(hr)) LockFailed(1, hr, fl, _ReturnAddress());
     return hr;
 }
+// dev.texture_dump (D-026, local analysis only - never shipped): when the game
+// finishes filling a texture (unlock of level 0), its pixels are written to
+// lhpvr-texdump\NNNNN_WxH_fmt.dds in the game folder. Used to find the game's
+// font so "Return To Play Area" can be drawn in it on this PC.
+using TexUnlock_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DTexture9*, UINT);
+TexUnlock_t g_texUnlock = nullptr;
+bool g_dumpOn = false;
+bool g_fontOn = false;  // play.return_to_area: look for the game's font (game_font.cpp)
+SRWLOCK g_dumpLock = SRWLOCK_INIT;
+struct OpenLock {
+    IDirect3DTexture9* t;
+    void* bits;
+    INT pitch;
+};
+OpenLock g_open[16] = {};
+LONG g_dumped = 0;
+
+void WriteDds(IDirect3DTexture9* t, const void* bits, INT pitch) {
+    D3DSURFACE_DESC d{};
+    if (FAILED(t->GetLevelDesc(0, &d))) return;
+    DWORD fourcc = 0, bpp = 0, blockBytes = 0;
+    switch (d.Format) {
+        case D3DFMT_DXT1: fourcc = '1TXD', blockBytes = 8; break;
+        case D3DFMT_DXT3: fourcc = '3TXD', blockBytes = 16; break;
+        case D3DFMT_DXT5: fourcc = '5TXD', blockBytes = 16; break;
+        case D3DFMT_A8R8G8B8: case D3DFMT_X8R8G8B8: bpp = 32; break;
+        default: return;
+    }
+    if (d.Width < 64 || d.Height < 64) return;
+    const LONG n = InterlockedIncrement(&g_dumped);
+    if (n > 4000) return;
+    const UINT rows = blockBytes ? (d.Height + 3) / 4 : d.Height;
+    const UINT rowBytes = blockBytes ? ((d.Width + 3) / 4) * blockBytes : d.Width * 4;
+    wchar_t path[MAX_PATH];
+    swprintf_s(path, L"%s\\lhpvr-texdump", entry::ModDir().c_str());
+    CreateDirectoryW(path, nullptr);
+    swprintf_s(path, L"%s\\lhpvr-texdump\\%05ld_%ux%u_%u.dds", entry::ModDir().c_str(), n, d.Width, d.Height,
+               static_cast<unsigned>(d.Format));
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, path, L"wb") != 0 || !f) return;
+    DWORD h[32] = {};
+    h[0] = 0x20534444;  // "DDS "
+    h[1] = 124;
+    h[2] = 0x1 | 0x2 | 0x4 | 0x1000 | (blockBytes ? 0x80000 : 0x8);
+    h[3] = d.Height;
+    h[4] = d.Width;
+    h[5] = blockBytes ? rowBytes * rows : rowBytes;
+    h[19] = 32;  // pixel format size
+    if (blockBytes) {
+        h[20] = 0x4;  // FOURCC
+        h[21] = fourcc;
+    } else {
+        h[20] = 0x41;  // RGB | ALPHAPIXELS
+        h[22] = 32, h[23] = 0x00FF0000, h[24] = 0x0000FF00, h[25] = 0x000000FF, h[26] = 0xFF000000;
+    }
+    h[27] = 0x1000;  // TEXTURE
+    fwrite(h, 4, 32, f);
+    const auto* src = static_cast<const uint8_t*>(bits);
+    for (UINT y = 0; y < rows; ++y) fwrite(src + static_cast<size_t>(y) * pitch, 1, rowBytes, f);
+    fclose(f);
+}
+
 HRESULT STDMETHODCALLTYPE HTexLock(IDirect3DTexture9* t, UINT lv, D3DLOCKED_RECT* r, const RECT* rc, DWORD fl) {
     NoteLock(2, fl, _ReturnAddress(), 0);
     const HRESULT hr = g_texLock(t, lv, r, rc, fl);
     if (FAILED(hr)) LockFailed(2, hr, fl, _ReturnAddress());
+    bool track = g_dumpOn;
+    if (!track && g_fontOn && SUCCEEDED(hr) && lv == 0 && !rc) {
+        D3DSURFACE_DESC d{};
+        track = SUCCEEDED(t->GetLevelDesc(0, &d)) && d.Width == 512 && d.Height == 512 && d.Format == D3DFMT_DXT5;
+    }
+    if (track && SUCCEEDED(hr) && lv == 0 && !rc && r && !(fl & D3DLOCK_READONLY)) {
+        AcquireSRWLockExclusive(&g_dumpLock);
+        for (auto& o : g_open)
+            if (!o.t) {
+                o = {t, r->pBits, r->Pitch};
+                break;
+            }
+        ReleaseSRWLockExclusive(&g_dumpLock);
+    }
     return hr;
+}
+
+HRESULT STDMETHODCALLTYPE HTexUnlock(IDirect3DTexture9* t, UINT lv) {
+    if ((g_dumpOn || g_fontOn) && lv == 0) {
+        OpenLock o{};
+        AcquireSRWLockExclusive(&g_dumpLock);
+        for (auto& e : g_open)
+            if (e.t == t) {
+                o = e;
+                e = {};
+                break;
+            }
+        ReleaseSRWLockExclusive(&g_dumpLock);
+        if (o.t) {  // still locked: the pixels are readable
+            if (g_dumpOn) WriteDds(t, o.bits, o.pitch);
+            D3DSURFACE_DESC d{};
+            if (g_fontOn && SUCCEEDED(t->GetLevelDesc(0, &d)))
+                game_font::OnTextureFilled(d.Width, d.Height, d.Format == D3DFMT_DXT5, o.bits, o.pitch);
+        }
+    }
+    return g_texUnlock(t, lv);
 }
 
 int Hook(void* target, void* detour, void** orig) {
@@ -179,7 +282,15 @@ bool Install(IDirect3DDevice9* dev) {
         if (SUCCEEDED(g_ib(dev, 64, 0, D3DFMT_INDEX16, D3DPOOL_DEFAULT, &ib, nullptr)))
             Hook((*reinterpret_cast<void***>(ib))[11], reinterpret_cast<void*>(&HIbLock), reinterpret_cast<void**>(&g_ibLock)), ib->Release();
         if (SUCCEEDED(g_tex(dev, 4, 4, 1, D3DUSAGE_DYNAMIC, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &tx, nullptr)))
-            Hook((*reinterpret_cast<void***>(tx))[19], reinterpret_cast<void*>(&HTexLock), reinterpret_cast<void**>(&g_texLock)), tx->Release();
+        {
+            Hook((*reinterpret_cast<void***>(tx))[19], reinterpret_cast<void*>(&HTexLock), reinterpret_cast<void**>(&g_texLock));
+            g_dumpOn = live_config::Get()->GetBool("dev.texture_dump");
+            g_fontOn = live_config::Get()->GetBool("play.return_to_area");
+            if (g_dumpOn || g_fontOn)
+                Hook((*reinterpret_cast<void***>(tx))[20], reinterpret_cast<void*>(&HTexUnlock), reinterpret_cast<void**>(&g_texUnlock));
+            if (g_dumpOn) LOG_I("ex_pools: dev.texture_dump on - textures the game fills are written to lhpvr-texdump\\");
+            tx->Release();
+        }
     }
     if (g_on)
         LOG_I("ex_pools: on - managed textures/buffers get Ex-device stand-ins");
