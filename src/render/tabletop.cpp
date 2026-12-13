@@ -182,7 +182,15 @@ void OnPresent() {
         }
     }
 
-    const bool active = want && g_anchorValid;
+    // table.cutscene_screen: story cutscenes play on the flat 16:9 screen with
+    // the game's own camera (like the menus); the table comes back after
+    const bool screen = want && cfg->GetBool("table.cutscene_screen") && camera_hook::InCutscene();
+    static bool s_screen = false;
+    if (screen != s_screen) {
+        s_screen = screen;
+        LOG_I("tabletop: %s", screen ? "cutscene - shown on the flat 16:9 screen" : "cutscene over - back to the table");
+    }
+    const bool active = want && g_anchorValid && !screen;
     {
         // table slide speed in the room (a jump/teleport is a cut, not a slide)
         float v = 0.0f;

@@ -39,6 +39,7 @@
     "table.follow_speed":         { "type": "float", "default": 0.5,  "min": 0.0,  "max": 1.0, "section": "Table", "label": "Table follow speed (0 = table stays put)" },
     "table.follow_deadzone_m":    { "type": "float", "default": 0.02, "min": 0.0,  "max": 0.2, "section": "Table", "label": "Character can move this far (m) before the table follows" },
     "table.align_to_game_camera": { "type": "bool",  "default": true, "section": "Table", "label": "Turn the view to the game camera on new areas, cutscenes and camera cuts (one step, never a smooth spin)" },
+    "table.cutscene_screen":      { "type": "bool",  "default": true, "section": "Table", "label": "Cutscenes play on a flat 16:9 screen with the game's own camera; the table comes back afterwards" },
     "table.cutscene_default_view": { "type": "bool", "default": true, "section": "Table", "label": "Cutscenes use the default table height, turn and scale; your own view is kept and comes back afterwards" },
     "table.preview_distance_m":   { "type": "float", "default": 0.40, "min": 0.05, "max": 2.0, "section": "Table", "label": "No-headset preview: viewer distance back from the table centre (m)" },
     "table.preview_height_m":     { "type": "float", "default": 0.45, "min": 0.0,  "max": 2.0, "section": "Table", "label": "No-headset preview: viewer height above the table (m)" },

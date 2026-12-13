@@ -13,6 +13,7 @@
 
 #include <windows.h>
 #include <d3d9.h>
+#include <intrin.h>
 
 #include "MinHook.h"
 #include "diagnostics/log.h"
@@ -90,6 +91,42 @@ HRESULT STDMETHODCALLTYPE HIb(IDirect3DDevice9* d, UINT len, DWORD u, D3DFORMAT 
     return hr;
 }
 
+// Lock watch (diagnostics, BUG-010): how the game locks buffers/textures on
+// the Ex device - read-only locks would read stand-in memory the CPU can't
+// rely on. Counts per kind, read-only locks with their caller (first 12).
+using VbLock_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DVertexBuffer9*, UINT, UINT, void**, DWORD);
+using IbLock_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DIndexBuffer9*, UINT, UINT, void**, DWORD);
+using TexLock_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DTexture9*, UINT, D3DLOCKED_RECT*, const RECT*, DWORD);
+VbLock_t g_vbLock = nullptr;
+IbLock_t g_ibLock = nullptr;
+TexLock_t g_texLock = nullptr;
+volatile LONG g_locks[3] = {}, g_readLocks[3] = {}, g_readShown = 0;
+const char* const kKind[3] = {"vertex buffer", "index buffer", "texture"};
+
+void NoteLock(int k, DWORD fl, void* caller, DWORD pool) {
+    InterlockedIncrement(&g_locks[k]);
+    if (!(fl & D3DLOCK_READONLY)) return;
+    InterlockedIncrement(&g_readLocks[k]);
+    if (InterlockedIncrement(&g_readShown) <= 12)
+        LOG_W("ex_pools: game READ-locks a %s (pool %lu, flags 0x%lX) from %p", kKind[k], pool, fl, caller);
+}
+HRESULT STDMETHODCALLTYPE HVbLock(IDirect3DVertexBuffer9* b, UINT o, UINT n, void** p, DWORD fl) {
+    D3DVERTEXBUFFER_DESC d{};
+    b->GetDesc(&d);
+    NoteLock(0, fl, _ReturnAddress(), d.Pool);
+    return g_vbLock(b, o, n, p, fl);
+}
+HRESULT STDMETHODCALLTYPE HIbLock(IDirect3DIndexBuffer9* b, UINT o, UINT n, void** p, DWORD fl) {
+    D3DINDEXBUFFER_DESC d{};
+    b->GetDesc(&d);
+    NoteLock(1, fl, _ReturnAddress(), d.Pool);
+    return g_ibLock(b, o, n, p, fl);
+}
+HRESULT STDMETHODCALLTYPE HTexLock(IDirect3DTexture9* t, UINT lv, D3DLOCKED_RECT* r, const RECT* rc, DWORD fl) {
+    NoteLock(2, fl, _ReturnAddress(), 0);
+    return g_texLock(t, lv, r, rc, fl);
+}
+
 int Hook(void* target, void* detour, void** orig) {
     MH_STATUS s = MH_CreateHook(target, detour, orig);
     if (s == MH_OK) s = MH_EnableHook(target);
@@ -107,6 +144,17 @@ bool Install(IDirect3DDevice9* dev) {
     n += Hook(vt[26], reinterpret_cast<void*>(&HVb), reinterpret_cast<void**>(&g_vb));
     n += Hook(vt[27], reinterpret_cast<void*>(&HIb), reinterpret_cast<void**>(&g_ib));
     g_on = n == 5;
+    if (g_on) {  // lock watch: hook the shared Lock entries via one throwaway object each
+        IDirect3DVertexBuffer9* vb = nullptr;
+        IDirect3DIndexBuffer9* ib = nullptr;
+        IDirect3DTexture9* tx = nullptr;
+        if (SUCCEEDED(g_vb(dev, 64, 0, 0, D3DPOOL_DEFAULT, &vb, nullptr)))
+            Hook((*reinterpret_cast<void***>(vb))[11], reinterpret_cast<void*>(&HVbLock), reinterpret_cast<void**>(&g_vbLock)), vb->Release();
+        if (SUCCEEDED(g_ib(dev, 64, 0, D3DFMT_INDEX16, D3DPOOL_DEFAULT, &ib, nullptr)))
+            Hook((*reinterpret_cast<void***>(ib))[11], reinterpret_cast<void*>(&HIbLock), reinterpret_cast<void**>(&g_ibLock)), ib->Release();
+        if (SUCCEEDED(g_tex(dev, 4, 4, 1, D3DUSAGE_DYNAMIC, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &tx, nullptr)))
+            Hook((*reinterpret_cast<void***>(tx))[19], reinterpret_cast<void*>(&HTexLock), reinterpret_cast<void**>(&g_texLock)), tx->Release();
+    }
     if (g_on)
         LOG_I("ex_pools: on - managed textures/buffers get Ex-device stand-ins");
     else
@@ -115,7 +163,13 @@ bool Install(IDirect3DDevice9* dev) {
 }
 
 void LogStats() {
-    if (g_on) LOG_I("ex_pools: %ld managed resources given stand-ins, %ld failed", g_converted, g_failed);
+    static DWORD last = 0;
+    const DWORD now = GetTickCount();
+    if (now - last < 10000) return;
+    last = now;
+    if (g_on)
+        LOG_I("ex_pools: %ld managed resources given stand-ins, %ld failed; locks vb/ib/tex %ld/%ld/%ld, of which read-only %ld/%ld/%ld",
+              g_converted, g_failed, g_locks[0], g_locks[1], g_locks[2], g_readLocks[0], g_readLocks[1], g_readLocks[2]);
 }
 
 }  // namespace lhpvr::ex_pools

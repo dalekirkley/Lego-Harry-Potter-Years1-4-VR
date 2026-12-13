@@ -133,3 +133,8 @@ Date: 2026-12-12. User: "every cutscene needs to reset camera to default and pla
 - **Cutscene test:** the per-frame camera pattern. Story cutscenes are 14 or 12 BuildView calls with 7 cameras; the pause menu (17/7), menus (16/7), loading (16/10) and the title (10-11/5) are not cutscenes, gameplay has 14+ cameras. Pure function `view_align::IsCutscenePattern`, unit-tested. Narrower than "the game has control" (D-017), so pausing does not jump the view to the default.
 - **Also:** `diagnostics.crash_log` (default on) for BUG-010.
 
+### D-019 — Cutscenes on a flat 16:9 screen; menus 16:9
+Date: 2026-12-12. User: "cutscenes, etc, should be in 16:9 ratio"; chose the flat movie screen over keeping cutscenes on the table.
+- The host's flat panel (menus, title, loading) was 2.4 x 1.8 m (4:3), squashing the game's 16:9 picture; now 2.4 x 1.35 m (host patch 0002-flat-panel-16x9).
+- `table.cutscene_screen` (default on): during story cutscenes (D-018 pattern) the table view and headset lens are switched off, so the game draws its own cutscene camera and the picture goes to the 16:9 panel; the table returns when the cutscene ends. `table.cutscene_default_view` stays for when the screen is off.
+

@@ -12,6 +12,7 @@
 #include "core/entry.h"
 #include "core/system_d3d9.h"
 #include "diagnostics/log.h"
+#include "render/ex_pools.h"
 // fear-vr's shared contract (MIT): identical layout in the 32- and 64-bit builds.
 #include "ipc_names.h"
 #include "protocol.h"
@@ -770,6 +771,7 @@ void OnPresent(IDirect3DDevice9* game) {
     }
     InterlockedIncrement64(reinterpret_cast<volatile LONG64*>(&g_shared->gameHeartbeat));
     LogStats();
+    ex_pools::LogStats();
     if (!HostReady()) {
         if (g_job.kind != Kind::None) {
             ReleaseSlot(g_pairSlot);
