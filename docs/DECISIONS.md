@@ -168,4 +168,5 @@ Date: 2026-12-13. User after PLAYTEST-4l: "Make it adjustable, and show the valu
 - In the game-camera view the table-adjust controls (hold the adjust grip + right stick) now set the fade: up/down = window size (`play.outside_view_window`, 1.0-5.0, x1.6 per second), left/right = edge softness (`play.outside_view_fade_width`, 0.02-1.0); stick click = back to defaults; letting go saves to lhpvr.ini. In the table view they still move the table.
 - Readout: "WINDOW x.xx / EDGE x.xx" in yellow on black, above where the game camera looks, while adjusting and 3 s after. Drawn with Clear rectangles in a 5x7 pixel font (`src/render/osd.cpp`) because the game's device is PURE (no state of our own). Checked on a captured frame.
 - Test hook: `lhpvr_adjust` file "fade <factor> <edge delta>".
+- 2026-12-13, PLAYTEST-4m: the user picked WINDOW 2.5, EDGE 1.0; these are now the defaults (and what the stick click resets to).
 

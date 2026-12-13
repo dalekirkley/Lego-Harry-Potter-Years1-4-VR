@@ -158,7 +158,24 @@ void ProbeHistory() {
 }
 float g_mainThisFrame[16], g_mainLast[16];
 bool g_haveMainThisFrame = false, g_haveMainLast = false;
-const float* g_firstSane = nullptr;  // first real camera of the frame (fallback main for the next frame)
+const float* g_firstSane = nullptr;
+bool g_traceDue = false;
+// render.portraits_freeze (PLAYTEST-4m: "The portrait camera should NEVER move,
+// regardless of what the player is looking at or doing"): every camera other
+// than the main view (and helpers aimed exactly like it) is held at the first
+// place and aim the game gave it. The game moving it a little (it follows the
+// view the mod hands it, which includes your head) is ignored; a jump of more
+// than kRefreezeDist, or the camera unused for a second, means the game reused
+// it for something else, and it is held at its new value.
+struct Frozen {
+    const float* cam = nullptr;
+    float m[16];
+    DWORD lastSeen = 0;
+    float maxMove = 0.0f, maxTurnDot = 1.0f;  // how hard the game tried to move it (logged)
+};
+Frozen g_frozen[24];
+constexpr float kRefreezeDist = 3.0f;
+unsigned g_frameNo = 0;  // camera.debug_trace_others: log the other cameras this frame  // first real camera of the frame (fallback main for the next frame)
 
 void NoteNaN(const char* what, float a, float b) {
     static LONG n = 0;
@@ -223,6 +240,57 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
             }
         }
     }
+    float frozenView[16];
+    const float* useWorld = cameraWorld;
+    if (!follows && !local && sane && g_haveMainThisFrame && tabletop::Active() &&
+        live_config::Get()->GetBool("render.portraits_freeze")) {
+        const float* m = g_mainThisFrame;
+        const float fwdMain = cameraWorld[8] * m[8] + cameraWorld[9] * m[9] + cameraWorld[10] * m[10];
+        if (fwdMain < 0.99f) {  // helpers aimed like the main view keep following it
+            const DWORD now = GetTickCount();
+            Frozen* f = nullptr;
+            Frozen* spare = nullptr;
+            for (auto& e : g_frozen) {
+                if (e.cam == cameraWorld) f = &e;
+                else if (!spare && (!e.cam || now - e.lastSeen > 1000)) spare = &e;
+            }
+            bool fresh = false;
+            if (f) {
+                const float dx = cameraWorld[12] - f->m[12], dy = cameraWorld[13] - f->m[13], dz = cameraWorld[14] - f->m[14];
+                const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+                if (now - f->lastSeen > 1000 || d > kRefreezeDist) {
+                    fresh = true;
+                } else {
+                    const float dot = cameraWorld[8] * f->m[8] + cameraWorld[9] * f->m[9] + cameraWorld[10] * f->m[10];
+                    if (d > f->maxMove) f->maxMove = d;
+                    if (dot < f->maxTurnDot) f->maxTurnDot = dot;
+                }
+            } else if (spare) {
+                f = spare;
+                fresh = true;
+            }
+            if (f) {
+                if (fresh) {
+                    f->cam = cameraWorld;
+                    memcpy(f->m, cameraWorld, sizeof(f->m));
+                    f->maxMove = 0.0f, f->maxTurnDot = 1.0f;
+                    static unsigned n = 0;
+                    if (++n <= 40)
+                        LOG_I("camera_hook: portrait/other camera %p held at %.2f %.2f %.2f facing %.2f %.2f %.2f (render.portraits_freeze)",
+                              cameraWorld, cameraWorld[12], cameraWorld[13], cameraWorld[14], cameraWorld[8], cameraWorld[9], cameraWorld[10]);
+                }
+                f->lastSeen = now;
+                memcpy(frozenView, f->m, sizeof(frozenView));
+                useWorld = frozenView;
+            }
+        }
+    }
+    if (!follows && !local && sane && g_traceDue && live_config::Get()->GetBool("camera.debug_trace_others")) {
+        const float* m = g_mainThisFrame;
+        LOG_I("camtrace: %p at %.3f %.3f %.3f fwd %.3f %.3f %.3f fov %.3f hw %.3f | main %p at %.3f %.3f %.3f fwd %.3f %.3f %.3f fov %.3f",
+              cameraWorld, cameraWorld[12], cameraWorld[13], cameraWorld[14], cameraWorld[8], cameraWorld[9], cameraWorld[10],
+              cameraWorld[kFovIdx], cameraWorld[kInvAspectIdx], g_mainPtr, m[12], m[13], m[14], m[8], m[9], m[10], m[kFovIdx]);
+    }
     if (follows) {
         // vr.headset_lens (default on): the game draws with the headset's field
         // of view. Off (BUG-010 test): the game keeps its own (picture zoomed in)
@@ -237,7 +305,7 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
         tabletop::Replace(cameraWorld, g_mainThisFrame, replaced);
         g_real(outView, replaced);
     } else {
-        g_real(outView, cameraWorld);
+        g_real(outView, useWorld);
     }
     if (!local) {  // BUG-010: never hand the game a broken (NaN/infinite) view
         bool ok = true;
@@ -376,6 +444,25 @@ void OnPresent() {
         }
         g_firstSane = nullptr;
         g_haveMainThisFrame = false;
+        {   // every 10 s: how much the game tried to move the held cameras
+            static DWORD lastReport = GetTickCount();
+            const DWORD nowR = GetTickCount();
+            if (nowR - lastReport >= 10000) {
+                lastReport = nowR;
+                for (auto& e : g_frozen) {
+                    if (!e.cam || nowR - e.lastSeen > 1000) continue;
+                    if (e.maxMove > 0.001f || e.maxTurnDot < 0.99999f)
+                        LOG_I("camera_hook: held camera %p - the game tried to move it %.3f units / %.1f deg (kept still)", e.cam, e.maxMove,
+                              std::acos(e.maxTurnDot < -1.0f ? -1.0f : (e.maxTurnDot > 1.0f ? 1.0f : e.maxTurnDot)) * 57.2958f);
+                    e.maxMove = 0.0f, e.maxTurnDot = 1.0f;
+                }
+            }
+        }
+        static DWORD lastTrace = 0;
+        static int traceLeft = 0;
+        const DWORD nowT = GetTickCount();
+        if (nowT - lastTrace >= 2000) lastTrace = nowT, traceLeft = 4;  // 4 frames in a row (both eyes, twice)
+        g_traceDue = traceLeft-- > 0;
         ReleaseSRWLockExclusive(&g_mainLock);
     }
     g_callsLast = g_calls.exchange(0);

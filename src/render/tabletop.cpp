@@ -50,8 +50,9 @@ bool g_lensValid = false;
 float g_lensFov = 0.0f, g_lensHw = 0.0f;
 // play.outside_view_window / _fade_width, adjustable in VR (hold the adjust
 // grip, right stick) with the numbers shown on screen (osd.cpp)
-float g_fadeWindow = 1.0f, g_fadeSoft = 0.15f, g_fadeSeenW = -1.0f, g_fadeSeenS = -1.0f;
-DWORD g_osdUntil = 0;
+float g_fadeWindow = 2.5f, g_fadeSoft = 1.0f, g_fadeSeenW = -1.0f, g_fadeSeenS = -1.0f;
+DWORD g_osdSince = 0;  // when the readout was last asked for
+bool g_osdAsked = false;
 float g_osdU = 0.5f, g_osdV = 0.4f;
 bool g_gameViewNow = false;
 
@@ -405,22 +406,25 @@ bool AdjustFade(float windowFactor, float softDelta) {
     AcquireSRWLockExclusive(&g_lock);
     g_fadeWindow = Clamp(g_fadeWindow * windowFactor, 1.0f, 5.0f, hit);
     g_fadeSoft = Clamp(g_fadeSoft + softDelta, 0.02f, 1.0f, hit);
-    g_osdUntil = time_scale::RealTicks() + 3000;
+    g_osdSince = time_scale::RealTicks();
+    g_osdAsked = true;
     ReleaseSRWLockExclusive(&g_lock);
     return hit;
 }
 
 void ShowFadeValues() {
     AcquireSRWLockExclusive(&g_lock);
-    g_osdUntil = time_scale::RealTicks() + 3000;
+    g_osdSince = time_scale::RealTicks();
+    g_osdAsked = true;
     ReleaseSRWLockExclusive(&g_lock);
 }
 
 void ResetFade() {
     AcquireSRWLockExclusive(&g_lock);
-    g_fadeWindow = 1.0f;
-    g_fadeSoft = 0.15f;
-    g_osdUntil = time_scale::RealTicks() + 3000;
+    g_fadeWindow = 2.5f;
+    g_fadeSoft = 1.0f;
+    g_osdSince = time_scale::RealTicks();
+    g_osdAsked = true;
     ReleaseSRWLockExclusive(&g_lock);
     LOG_I("tabletop: view window and edge reset to defaults");
 }
@@ -439,7 +443,8 @@ void SaveFade() {
 
 bool FadeReadout(float& window, float& soft, float& u, float& v) {
     AcquireSRWLockShared(&g_lock);
-    const bool show = g_gameViewNow && static_cast<LONG>(g_osdUntil - time_scale::RealTicks()) > 0;
+    // elapsed time, not a deadline: safe however long the PC has been on
+    const bool show = g_gameViewNow && g_osdAsked && time_scale::RealTicks() - g_osdSince < 3000;
     window = g_fadeWindow, soft = g_fadeSoft, u = g_osdU, v = g_osdV;
     ReleaseSRWLockShared(&g_lock);
     return show;

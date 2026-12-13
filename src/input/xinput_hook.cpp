@@ -152,7 +152,7 @@ void TableAdjust(FearVrInputState& s) {
         last = now;
         clickWas = (s.buttons & FEARVR_IB_RIGHT_STICK) != 0;
         xr_bridge::Haptic(handMask, 0.25f, 0.03f);
-        LOG_D("xinput_hook: table adjust mode on");
+        LOG_I("xinput_hook: adjust mode on (grip %.2f / %.2f)", s.squeeze[0], s.squeeze[1]);
     }
     float dt = static_cast<float>(now - last) / static_cast<float>(f.QuadPart);
     last = now;

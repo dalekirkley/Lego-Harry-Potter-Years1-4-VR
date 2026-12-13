@@ -23,3 +23,7 @@
 | 6 | Visit Hogwarts moving portraits | The picture inside the frame is flat and still | |
 
 Then tell me "done", the two numbers, and anything that looked off.
+
+## Result (2026-12-13)
+User: "Window should be 2.5, Edge should be 1." (now the defaults) "Portraits are still wrong. The portrait camera should NEVER move, regardless of what the player is looking at or doing." "When I move my head in VR the portrait camera seems to be trying to track that."
+
