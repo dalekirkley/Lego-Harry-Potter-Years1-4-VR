@@ -12,7 +12,7 @@ Mode: agentic | Gate: hard | Stage 4 of 10 (Stage 0 passed 2026-12-08, Stages 1�
 ⬜ Not started   Table grabbing (5T) · wand pointer (6T) · HUD/menus/cutscenes/audio · in-VR settings · sharper eye images (Stage 9) · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
 ❓ Need from you   Nothing
-🐞 Open bugs   BUG-016 (sev-1): crash after pausing with headset input lost — seen once, watching · BUG-015 (sev-3): portraits show depth — second fix built, needs your check · BUG-013 (sev-1): crash in the game's drawing code — safety net, never fired since · BUG-011 (sev-3): cutscene ghosting — same even clock on the flat screen, needs your check  · BUG-008 (sev-2) + BUG-001 (sev-3): judder — fix built, needs your headset check · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8
+🐞 Open bugs   BUG-015 (sev-3): portraits show depth — second fix built, needs your check · BUG-013 (sev-1): crash in the game's drawing code — safety net, never fired since · BUG-011 (sev-3): cutscene ghosting — same even clock on the flat screen, needs your check  · BUG-008 (sev-2) + BUG-001 (sev-3): judder — fix built, needs your headset check · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8
 ▶ Next   You: run PLAYTEST-4m in the headset (Slot 1).
 
 ---

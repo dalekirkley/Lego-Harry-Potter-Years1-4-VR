@@ -15,7 +15,7 @@ Verified:
 ```
 
 ### BUG-016 — Crash at exe+51D5DF after pausing (headset input lost)
-Severity: sev-1  Stage: 4  Status: open, watch  Reported: 2026-12-13 (log of PLAYTEST-4l; not mentioned by the user)
+Severity: none  Stage: 4  Status: closed, not a bug - the user closed the game from SteamVR ("that was me forcing the game to close via steamVR")  Reported: 2026-12-13 (log of PLAYTEST-4l)
 11:44:24 pause menu on the flat screen; 11:44:31 SteamVR stopped giving the game input (headset off or SteamVR menu); 11:44:40 access violation writing 0x410AC2F1 at exe+51D5DF (edx looks like a float 5.4, used as a pointer). A third different crash site (after 4FB409 and 254DDB). Not reproduced on Claude's PC. If it comes back, it gets its own investigation.
 
 ### BUG-015 — Hogwarts moving portraits show 3D depth inside the frame

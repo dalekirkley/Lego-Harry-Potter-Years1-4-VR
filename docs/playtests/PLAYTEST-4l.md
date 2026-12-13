@@ -21,5 +21,5 @@
 Then tell me "done" and anything that looked off.
 
 ## Result (2026-12-13)
-User: "the view window is too restrictive for a VR game, and needs to be open up. Make it adjustable, and show the values on screen as I adjust, and I will tell you the right value." "The portraits should be completely independent of the rest of the game cameras, and never move beyond the initial game set value." The log also shows a crash 16 s after pausing (BUG-016).
+User: "the view window is too restrictive for a VR game, and needs to be open up. Make it adjustable, and show the values on screen as I adjust, and I will tell you the right value." "The portraits should be completely independent of the rest of the game cameras, and never move beyond the initial game set value." The crash in the log was the user closing the game from SteamVR (BUG-016, not a bug).
 

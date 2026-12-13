@@ -21,6 +21,5 @@
 | 4 | Let go, play a few minutes | Window stays where you set it; comfortable | |
 | 5 | Tell me the WINDOW and EDGE you like | Two numbers | |
 | 6 | Visit Hogwarts moving portraits | The picture inside the frame is flat and still | |
-| 7 | Pause, take the headset off for 30 s, put it back, resume | No crash (BUG-016 check) | |
 
 Then tell me "done", the two numbers, and anything that looked off.
