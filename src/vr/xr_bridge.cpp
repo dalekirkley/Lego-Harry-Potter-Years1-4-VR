@@ -833,6 +833,7 @@ void OnPresent(IDirect3DDevice9* game) {
                 ReleaseSlot(g_pairSlot);
                 g_pairSlot = -1;
                 ++g_dropped;
+                finished = job.req.frameId;  // still wait for the next headset frame (never race)
             }
         } else if (g_pairSlot >= 0) {
             if (!Enqueue(game, 1, g_pairSlot, 1, false, true, job.req.frameId)) {
@@ -857,6 +858,19 @@ void OnPresent(IDirect3DDevice9* game) {
     // 2) set up the next frame
     FearVrRenderRequest req{};
     const bool stereo = g_wantStereo.load();
+    if (!stereo && g_pairSlot >= 0) {
+        // switched to the flat screen between the two eyes (pause, cutscene): the
+        // right eye will never come, so give the half-written pair back. Before
+        // this fix each such switch leaked a slot; after a few the game ran
+        // unpaced at ~500 fps and the headset starved (PLAYTEST-4j, BUG-012).
+        Drain();
+        g_slotFailed[g_pairSlot] = false;
+        ReleaseSlot(g_pairSlot);
+        g_pairSlot = -1;
+        finished = job.req.frameId;
+        g_lastDone = finished;
+        LOG_D("xr_bridge: half-drawn pair given back (switched to the flat screen)");
+    }
     SetFlag(FEARVR_BF_STEREO_ACTIVE, stereo);
     if (stereo && job.kind == Kind::Stereo && job.eye == 0 && g_pairSlot >= 0) {
         SetNext(Kind::Stereo, 1, job.req);  // right eye of the same headset frame

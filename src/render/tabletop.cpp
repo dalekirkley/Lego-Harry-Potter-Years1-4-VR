@@ -279,7 +279,10 @@ void OnPresent() {
         const float hh = h - adj.heightM;  // raising the table = viewer closer above it
         table::TableCamera(g_view, g_anchor, g_tableYaw + turn, scale, {0.0f, hh, -d}, 0.0f, std::atan2(hh, d));
     }
-    g_haveYaws = g_active && haveGame;
+    // play.view = game_camera: you face the game camera's heading, so the stick
+    // needs no turning (turning it by the table's heading + your table turn made
+    // Harry walk off at an angle - PLAYTEST-4j "drift")
+    g_haveYaws = g_active && haveGame && !gameView;
     g_turn = turn;
     if (haveGame) g_gameYaw = table::YawOf(game);
     ReleaseSRWLockExclusive(&g_lock);

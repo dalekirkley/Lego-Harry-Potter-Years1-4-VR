@@ -14,6 +14,18 @@ Fix:
 Verified:
 ```
 
+### BUG-014 — Stick drifts / briefly disconnects in the game-camera view
+Severity: sev-2  Stage: 4  Status: fix built, verify PLAYTEST-4k  Reported: 2026-12-13 (user, PLAYTEST-4j)
+User: "there seems to be some disconnect/drift with the joystick control". Two causes in the log: (1) the stick was still turned by the old table heading plus the saved table turn (+34 deg), but in the game-camera view you face the game camera's heading - Harry walked off at an angle; fixed: no stick turning in `play.view = game_camera`. (2) the controller freshness check used GetTickCount, which the even game clock (D-020) holds back slightly - the mod sometimes judged the host silent and dropped the stick for a frame (dozens of "VR controllers not reaching the game" lines). Fixed: the clock hooks give the mod's own code real time; GetTickCount for the game never steps backwards.
+
+### BUG-013 — Crash in the game's draw-list walk (exe+254DDB)
+Severity: sev-1  Stage: 4  Status: guarded (`game.draw_list_guard`), verify PLAYTEST-4k  Reported: 2026-12-13 (user, PLAYTEST-4j, second run, 10:38:49)
+Read of address 0x10 at exe+254DDB: the draw-list walk (exe+254D40, thiscall, 2 args) met a list node whose object pointer was null. Root cause not found (no fallen bodies logged; first seen in the new game-camera view). Guard: a fault in that walk skips the rest of that list for one frame and logs "draw_list_guard: ..."; the walk's current-object global (0xF54CE8) is put back. If the log shows the guard firing often, investigate what empties the entry.
+
+### BUG-012 — Game slows down and the headset starves after pausing
+Severity: sev-1 (comfort + playability)  Stage: 4  Status: fixed on Claude's PC (20 pause/resume cycles, 0 dropped, back to 144 fps), verify PLAYTEST-4k  Reported: 2026-12-13 (user, PLAYTEST-4j: "It also started to slow down, the FPS for lower and lower")
+Switching to the flat screen between the two eyes of a headset frame left the left eye's picture slot claimed forever. Each pause (or event/cutscene switch) had a 50% chance to leak one; once none were left every eye was dropped, the game stopped waiting for the headset (~500 fps) and the headset got fewer and fewer new pictures (host game_fps 72 -> 40 -> 0). Fixed in xr_bridge: the half-drawn pair is given back on the switch, and a dropped left eye still waits for the next headset frame.
+
 ### BUG-011 — Ghosting in cutscenes on the flat screen
 Severity: sev-3  Stage: 4  Status: fix built (second try); not mentioned in PLAYTEST-4i, re-check in PLAYTEST-4j  Reported: 2026-12-12 (user, PLAYTEST-4g)
 Actual: "the cutscene that plays after you load the save has frame ghosting". Cause: `render.no_motion_blur` only acted while the table view was active; on the cutscene screen (D-019) the game's own motion blur came back. Fix: it now acts whenever the headset host is connected. Verify: PLAYTEST-4h step 2.

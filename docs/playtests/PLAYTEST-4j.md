@@ -22,3 +22,6 @@
 | 8 | Trigger an in-level event (e.g. a door opening, an object moving on its own) | Switches to the flat screen while you can't move, back afterwards | |
 
 Then tell me "done" and anything that looked off (including how comfortable the moving view felt).
+
+## Result (2026-12-13)
+User: "Camera position is correct, though there seems to be some disconnect/drift with the joystick control. It also started to slow down, the FPS for lower and lower, and eventually crashed. Also, lose the vignette." Item 4 passes (view). Stick drift -> BUG-014; slowdown -> BUG-012; crash -> BUG-013; vignette now off by default (`comfort.vignette`).

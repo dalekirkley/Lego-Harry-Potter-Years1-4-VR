@@ -2,6 +2,8 @@
 
 #include <windows.h>
 
+#include <atomic>
+
 #include <MinHook.h>
 
 #include <cstring>
@@ -126,6 +128,59 @@ void InstallFallLog() {
     else LOG_E("fall_log: hook failed (%d)", static_cast<int>(s));
 }
 
+// game.draw_list_guard: PLAYTEST-4j crashed in the game's draw-list walk
+// (exe+254D40, thiscall, 2 args): a list node whose object pointer was null
+// (read of [0+0x10] at exe+254DDB). If that walk faults, skip the rest of that
+// list for this frame (an object may be missing for one frame) instead of
+// closing the game, and log it.
+constexpr uintptr_t kDrawListRva = 0x254D40;
+const unsigned char kDrawListExpect[] = {0x83, 0xEC, 0x24, 0x8B, 0x44, 0x24, 0x28, 0x8B, 0x00, 0x8D, 0x14, 0x40, 0x8D, 0x44, 0x91, 0x50};
+using DrawList_t = int(__fastcall*)(void* self, void* edx, void* a, void* b);
+DrawList_t g_realDrawList = nullptr;
+std::atomic<unsigned> g_drawFaults{0};
+std::atomic<uintptr_t> g_drawGlobalReset{0};
+
+int SafeDrawList(void* self, void* edx, void* a, void* b) {
+    auto* current = reinterpret_cast<uintptr_t*>(g_drawGlobalReset.load());
+    const uintptr_t saved = *current;
+    __try {
+        return g_realDrawList(self, edx, a, b);
+    } __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
+        *current = saved;  // the walk's "current object" global, as it was before the walk
+        ++g_drawFaults;
+        return 0;
+    }
+}
+
+int __fastcall HookDrawList(void* self, void* edx, void* a, void* b) {
+    const unsigned before = g_drawFaults.load();
+    const int r = SafeDrawList(self, edx, a, b);
+    if (g_drawFaults.load() != before) {
+        static DWORD lastLog = 0;
+        const DWORD now = GetTickCount();
+        if (now - lastLog > 1000) {
+            lastLog = now;
+            LOG_W("draw_list_guard: the game's draw list held an empty entry - skipped for this frame instead of crashing (%u so far)",
+                  g_drawFaults.load());
+        }
+    }
+    return r;
+}
+
+void InstallDrawListGuard() {
+    if (!live_config::Get()->GetBool("game.draw_list_guard")) return;
+    void* target = reinterpret_cast<void*>(g_lo + kDrawListRva);
+    if (memcmp(target, kDrawListExpect, sizeof(kDrawListExpect)) != 0) {
+        LOG_W("draw_list_guard: code at exe+%X is not what build 660 has - not installed", static_cast<unsigned>(kDrawListRva));
+        return;
+    }
+    g_drawGlobalReset = g_lo + (0xF54CE8 - 0x400000);
+    MH_STATUS s = MH_CreateHook(target, reinterpret_cast<void*>(&HookDrawList), reinterpret_cast<void**>(&g_realDrawList));
+    if (s == MH_OK) s = MH_EnableHook(target);
+    if (s == MH_OK) LOG_I("draw_list_guard: on (an empty draw-list entry skips one frame of that list instead of crashing)");
+    else LOG_E("draw_list_guard: hook failed (%d)", static_cast<int>(s));
+}
+
 }  // namespace
 
 bool Install() {
@@ -143,6 +198,7 @@ bool Install() {
     g_lo = reinterpret_cast<uintptr_t>(exe);
     g_hi = g_lo + nt->OptionalHeader.SizeOfImage;
     InstallFallLog();
+    InstallDrawListGuard();
     void* target = reinterpret_cast<void*>(g_lo + kUpdateRva);
     if (memcmp(target, kExpect, sizeof(kExpect)) != 0) {
         LOG_W("collision_guard: code at exe+%X is not what build 660 has - not installed", static_cast<unsigned>(kUpdateRva));

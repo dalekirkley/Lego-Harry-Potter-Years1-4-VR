@@ -1,6 +1,7 @@
 #include "core/time_scale.h"
 
 #include <windows.h>
+#include <intrin.h>
 
 #include <MinHook.h>
 
@@ -32,7 +33,27 @@ double g_applied = 1.0;
 // even is on, every frame starts one average frame time after the previous
 // one: time spent inside Present is hidden from the game, or added, as needed.
 int64_t g_hidden = 0;        // game time held back, QPC ticks (subtracted from both clocks)
-int64_t g_lastOut = 0;       // latest QPC value handed to the game
+int64_t g_lastOut = 0;
+int64_t g_lastGtcOut = INT64_MIN;  // latest GetTickCount value handed out (never backwards)
+
+// The mod's own timers (controller freshness, logs, polling) need real time:
+// only the game and other code get the adjusted clock. Before this, the even
+// clock's small holds made the controller check think the host had gone
+// quiet, dropping the stick for a frame now and then (PLAYTEST-4j).
+bool FromThisMod(void* ret) {
+    static uintptr_t base = 0, end = 0;
+    if (!base) {
+        HMODULE self = nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(&FromThisMod), &self);
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(self);
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(reinterpret_cast<const BYTE*>(self) + dos->e_lfanew);
+        end = reinterpret_cast<uintptr_t>(self) + nt->OptionalHeader.SizeOfImage;
+        base = reinterpret_cast<uintptr_t>(self);
+    }
+    const auto r = reinterpret_cast<uintptr_t>(ret);
+    return r >= base && r < end;
+}       // latest QPC value handed to the game
 int64_t g_frameStart = 0;    // game time at the start of the current frame
 int64_t g_lastReal = 0;      // real QPC at the last frame boundary
 int64_t g_cap = INT64_MAX;   // even clock: game time stops here until the next frame starts
@@ -60,7 +81,7 @@ int64_t Paused(int64_t t) {
 }
 
 BOOL WINAPI HookQpc(LARGE_INTEGER* out) {
-    if (!out) return g_realQpc(out);
+    if (!out || FromThisMod(_ReturnAddress())) return g_realQpc(out);
     LARGE_INTEGER real;
     const BOOL ok = g_realQpc(&real);
     AcquireSRWLockExclusive(&g_lock);
@@ -75,6 +96,7 @@ BOOL WINAPI HookQpc(LARGE_INTEGER* out) {
 
 DWORD WINAPI HookGtc() {
     const DWORD real = g_realGtc();
+    if (FromThisMod(_ReturnAddress())) return real;
     AcquireSRWLockExclusive(&g_lock);
     ApplyIfChanged();
     // GetTickCount wraps at 2^32 ms; track it as 64-bit relative to the anchor.
@@ -85,6 +107,8 @@ DWORD WINAPI HookGtc() {
         g_realQpc(&q);
         ms -= Paused(g_qpc.At(q.QuadPart) - g_hidden) * 1000 / g_freq;
     }
+    if (ms < g_lastGtcOut) ms = g_lastGtcOut;  // never backwards (the game and timers subtract ticks)
+    g_lastGtcOut = ms;
     const DWORD out = static_cast<DWORD>(ms);
     ReleaseSRWLockExclusive(&g_lock);
     return out;
