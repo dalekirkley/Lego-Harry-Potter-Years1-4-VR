@@ -28,3 +28,9 @@
 | 12 | Same snapshot while a magic selection icon is showing | One buzz | |
 
 Then tell me "done", plus for step 10: does the inside of the picture look like **a little 3D room behind the frame** (things inside shift against each other as you move), or does **the whole flat picture slide** inside the frame? Also tell me which SS you liked best.
+
+## Result (2026-12-13, user)
+- Supersampling: "works great" (saved 2.00).
+- Play area: "Moving outside boundary is good" (trigger at 0.25 m) but the text should follow "logical VR placement" → D-029 tag-along.
+- App name: "still wrong in Steam VR menu" (SteamVR was not restarted) → D-029 own identity.
+- Portraits: "STILL following VR headset movement"; no snapshot taken.

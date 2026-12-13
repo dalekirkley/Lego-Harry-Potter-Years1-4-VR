@@ -1,5 +1,6 @@
 ﻿#include "vr/xr_bridge.h"
 
+#include <vector>
 #include <windows.h>
 #include <d3d9.h>
 
@@ -209,10 +210,29 @@ bool LaunchHost() {
     const double ss = live_config::Get()->GetFloat("vr.supersampling");
     swprintf(cmd, 1024, L"\"%ls\" --ipc-session %llu --exit-on-game-disconnect --supersampling %.2f --log-dir \"%ls\"",
              exe.c_str(), static_cast<unsigned long long>(g_session), ss, logs.c_str());
+    // vr.own_steamvr_identity: without the game's Steam app id in its
+    // environment, SteamVR files the headset program under its own entry
+    // (named by its OpenXR application name, "LEGO Harry Potter: Years 1-4")
+    // instead of steam.app.21130, whose name SteamVR had cached as F.E.A.R. VR.
+    std::vector<wchar_t> env;
+    if (live_config::Get()->GetBool("vr.own_steamvr_identity")) {
+        if (wchar_t* block = GetEnvironmentStringsW()) {
+            for (const wchar_t* e = block; *e; e += wcslen(e) + 1) {
+                if (_wcsnicmp(e, L"SteamAppId=", 11) == 0 || _wcsnicmp(e, L"SteamGameId=", 12) == 0 ||
+                    _wcsnicmp(e, L"SteamOverlayGameId=", 19) == 0)
+                    continue;
+                env.insert(env.end(), e, e + wcslen(e) + 1);
+            }
+            FreeEnvironmentStringsW(block);
+        }
+        env.push_back(L'\0');
+        if (env.size() == 1) env.push_back(L'\0');
+    }
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(nullptr, cmd, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, dir.c_str(), &si, &pi)) {
+    if (!CreateProcessW(nullptr, cmd, nullptr, nullptr, FALSE, CREATE_NO_WINDOW | (env.empty() ? 0 : CREATE_UNICODE_ENVIRONMENT),
+                        env.empty() ? nullptr : env.data(), dir.c_str(), &si, &pi)) {
         LOG_E("xr_bridge: could not start the headset host (error %lu)", GetLastError());
         return false;
     }
