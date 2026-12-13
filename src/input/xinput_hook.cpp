@@ -139,7 +139,10 @@ void TableAdjust(FearVrInputState& s) {
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
     if (!held) {
-        if (active && changed) tabletop::SaveAdjust();
+        if (active && changed) {
+            if (tabletop::GameViewActive()) tabletop::SaveFade();
+            else tabletop::SaveAdjust();
+        }
         active = changed = false;
         return;
     }
@@ -157,7 +160,16 @@ void TableAdjust(FearVrInputState& s) {
     const auto dz = [](float v) { return std::fabs(v) < 0.2f ? 0.0f : (v - (v > 0 ? 0.2f : -0.2f)) / 0.8f; };
     const float rx = dz(s.turnX), ry = dz(s.turnY), ly = dz(s.moveY);
     bool hit = false;
-    if (rx != 0.0f || ry != 0.0f || ly != 0.0f) {
+    const bool gameView = tabletop::GameViewActive();
+    if (gameView) {
+        // game-camera view: right stick up/down = size of the clear window
+        // (x1.6 per second), left/right = softness of its edge (0.2 per second)
+        tabletop::ShowFadeValues();
+        if (rx != 0.0f || ry != 0.0f) {
+            hit = tabletop::AdjustFade(std::exp(ry * 0.47f * dt), rx * 0.2f * dt);
+            changed = true;
+        }
+    } else if (rx != 0.0f || ry != 0.0f || ly != 0.0f) {
         hit = tabletop::Adjust(ry * 0.25f * dt,            // 25 cm/s
                                -rx * 30.0f * dt,           // 30 deg/s
                                std::exp(ly * 0.47f * dt));  // 1.6x per second
@@ -165,7 +177,8 @@ void TableAdjust(FearVrInputState& s) {
     }
     const bool click = (s.buttons & FEARVR_IB_RIGHT_STICK) != 0;
     if (click && !clickWas) {
-        tabletop::ResetAdjust();
+        if (gameView) tabletop::ResetFade();
+        else tabletop::ResetAdjust();
         changed = true;
         xr_bridge::Haptic(FEARVR_HAND_MASK_LEFT | FEARVR_HAND_MASK_RIGHT, 0.5f, 0.15f);
     }

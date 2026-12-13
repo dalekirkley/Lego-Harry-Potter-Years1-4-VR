@@ -158,6 +158,7 @@ void ProbeHistory() {
 }
 float g_mainThisFrame[16], g_mainLast[16];
 bool g_haveMainThisFrame = false, g_haveMainLast = false;
+const float* g_firstSane = nullptr;  // first real camera of the frame (fallback main for the next frame)
 
 void NoteNaN(const char* what, float a, float b) {
     static LONG n = 0;
@@ -170,7 +171,28 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
     NoteCamera(cameraWorld);
     if (g_dumpActive) RecordDump(outView, cameraWorld);
     const bool local = IsLocalCamera(cameraWorld);
-    if (!g_haveMainThisFrame && !local) {
+    // the main camera must be a real camera (unit axes): a zeroed record (seen
+    // in PLAYTEST-4l) must never become the reference for this frame
+    const auto unitRow = [](const float* r) { const float l = r[0] * r[0] + r[1] * r[1] + r[2] * r[2]; return l > 0.98f && l < 1.02f; };
+    const bool sane = unitRow(cameraWorld) && unitRow(cameraWorld + 4) && unitRow(cameraWorld + 8);
+    // Which camera is the main one: last frame's main camera object if it
+    // shows up, or one placed and aimed like it; otherwise (first frames, or
+    // the main camera object changed) the first real camera is remembered and
+    // taken from the next frame on. A portrait/texture camera drawn before the
+    // scene can then never become the reference.
+    bool mainCandidate = false;
+    if (!g_haveMainThisFrame && !local && sane) {
+        if (!g_haveMainLast || cameraWorld == g_mainPtr) {
+            mainCandidate = true;
+        } else {
+            const float* m = g_mainLast;
+            const float fwd = cameraWorld[8] * m[8] + cameraWorld[9] * m[9] + cameraWorld[10] * m[10];
+            const float dx = cameraWorld[12] - m[12], dy = cameraWorld[13] - m[13], dz = cameraWorld[14] - m[14];
+            mainCandidate = fwd > 0.97f && dx * dx + dy * dy + dz * dz < 1.0f;
+        }
+        if (!mainCandidate && !g_firstSane) g_firstSane = cameraWorld;
+    }
+    if (mainCandidate) {
         g_mainPtr = cameraWorld;
         memcpy(g_mainThisFrame, cameraWorld, sizeof(g_mainThisFrame));
         g_haveMainThisFrame = true;
@@ -179,12 +201,16 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
     // (e.g. one painting a Hogwarts moving portrait into a texture) is left
     // exactly as the game made it - moving it with each eye gave the picture
     // inside the frame its own 3D depth (PLAYTEST-4k)
-    bool follows = !local;
+    // render.portraits_flat (PLAYTEST-4l: "completely independent of the rest
+    // of the game cameras"): only exact copies of the main camera (same place,
+    // same aim) follow the eyes; every other camera keeps the game's values
+    bool follows = !local && sane && g_haveMainThisFrame;
     if (follows && cameraWorld != g_mainPtr && live_config::Get()->GetBool("render.portraits_flat")) {
         const float* m = g_mainThisFrame;
         const float fwd = cameraWorld[8] * m[8] + cameraWorld[9] * m[9] + cameraWorld[10] * m[10];
         const float up = cameraWorld[4] * m[4] + cameraWorld[5] * m[5] + cameraWorld[6] * m[6];
-        if (fwd < 0.995f || up < 0.995f) {
+        const float dx = cameraWorld[12] - m[12], dy = cameraWorld[13] - m[13], dz = cameraWorld[14] - m[14];
+        if (fwd < 0.9999f || up < 0.9999f || dx * dx + dy * dy + dz * dz > 1e-4f) {
             follows = false;
             static const float* seen[16] = {};
             static unsigned nSeen = 0;
@@ -192,7 +218,7 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
             for (unsigned i = 0; i < nSeen; ++i) known |= seen[i] == cameraWorld;
             if (!known && nSeen < 16) {
                 seen[nSeen++] = cameraWorld;
-                LOG_I("camera_hook: camera %p aimed away from the main camera (at %.2f %.2f %.2f, facing %.2f %.2f %.2f) - left as the game made it (render.portraits_flat)",
+                LOG_I("camera_hook: camera %p not a copy of the main camera (at %.2f %.2f %.2f, facing %.2f %.2f %.2f) - left as the game made it (render.portraits_flat)",
                       cameraWorld, cameraWorld[12], cameraWorld[13], cameraWorld[14], cameraWorld[8], cameraWorld[9], cameraWorld[10]);
             }
         }
@@ -335,8 +361,20 @@ void OnPresent() {
     }
     {
         AcquireSRWLockExclusive(&g_mainLock);
-        g_haveMainLast = g_haveMainThisFrame;
-        if (g_haveMainThisFrame) memcpy(g_mainLast, g_mainThisFrame, sizeof(g_mainLast));
+        if (g_haveMainThisFrame) {
+            memcpy(g_mainLast, g_mainThisFrame, sizeof(g_mainLast));
+            g_haveMainLast = true;
+        } else if (g_firstSane) {
+            // no camera matched last frame's main (a cut to a new camera
+            // object): take this frame's first real camera from now on
+            g_mainPtr = g_firstSane;
+            if (!SafeRead16(g_firstSane, g_mainLast)) g_haveMainLast = false;
+            static unsigned n = 0;
+            if (++n <= 20) LOG_I("camera_hook: main camera changed to %p (no camera matched the last one)", g_firstSane);
+        } else {
+            g_haveMainLast = false;
+        }
+        g_firstSane = nullptr;
         g_haveMainThisFrame = false;
         ReleaseSRWLockExclusive(&g_mainLock);
     }

@@ -163,3 +163,9 @@ Date: 2026-12-13. User after PLAYTEST-4k: "Can we make the walls/areas outside o
 - Known cost: the hearts / stud counter are drawn flat at the picture's edges and get faded too. Shrinking them via the overlay cameras was tried and does not work (those cameras only draw the small 3D character portraits). Proper HUD placement belongs to the HUD stage.
 - `render.portraits_flat` (default on): see BUG-015.
 
+### D-024 — The fade window is set in VR, with the numbers on screen
+Date: 2026-12-13. User after PLAYTEST-4l: "Make it adjustable, and show the values on screen as I adjust, and I will tell you the right value."
+- In the game-camera view the table-adjust controls (hold the adjust grip + right stick) now set the fade: up/down = window size (`play.outside_view_window`, 1.0-5.0, x1.6 per second), left/right = edge softness (`play.outside_view_fade_width`, 0.02-1.0); stick click = back to defaults; letting go saves to lhpvr.ini. In the table view they still move the table.
+- Readout: "WINDOW x.xx / EDGE x.xx" in yellow on black, above where the game camera looks, while adjusting and 3 s after. Drawn with Clear rectangles in a 5x7 pixel font (`src/render/osd.cpp`) because the game's device is PURE (no state of our own). Checked on a captured frame.
+- Test hook: `lhpvr_adjust` file "fade <factor> <edge delta>".
+

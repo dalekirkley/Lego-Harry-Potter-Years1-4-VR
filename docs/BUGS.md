@@ -14,9 +14,13 @@ Fix:
 Verified:
 ```
 
+### BUG-016 — Crash at exe+51D5DF after pausing (headset input lost)
+Severity: sev-1  Stage: 4  Status: open, watch  Reported: 2026-12-13 (log of PLAYTEST-4l; not mentioned by the user)
+11:44:24 pause menu on the flat screen; 11:44:31 SteamVR stopped giving the game input (headset off or SteamVR menu); 11:44:40 access violation writing 0x410AC2F1 at exe+51D5DF (edx looks like a float 5.4, used as a pointer). A third different crash site (after 4FB409 and 254DDB). Not reproduced on Claude's PC. If it comes back, it gets its own investigation.
+
 ### BUG-015 — Hogwarts moving portraits show 3D depth inside the frame
-Severity: sev-3  Stage: 4  Status: fix built (`render.portraits_flat`), verify PLAYTEST-4l  Reported: 2026-12-13 (user, PLAYTEST-4k: "The portraits on the walls of the game should be flat, the image within should not have 3D depth")
-Likely cause: the mod moved every camera the game uses with each eye; a camera painting a portrait into a texture then gave each eye a different picture inside the frame. Not reproduced on Claude's PC (the Slot 1 save is in the Leaky Cauldron, no moving portraits). Fix: only cameras aimed like the main camera follow the eyes; others stay exactly as the game made them and are logged once ("camera_hook: camera ... aimed away from the main camera"). If the portraits are real 3D models instead, that log stays quiet and this needs another approach.
+Severity: sev-3  Stage: 4  Status: still seen in PLAYTEST-4l; stricter fix built, verify PLAYTEST-4m  Reported: 2026-12-13 (user, PLAYTEST-4k: "The portraits on the walls of the game should be flat, the image within should not have 3D depth")
+Likely cause: the mod moved every camera the game uses with each eye; a camera painting a portrait into a texture then gave each eye a different picture inside the frame. Not reproduced on Claude's PC (the Slot 1 save is in the Leaky Cauldron, no moving portraits). Fix: only cameras aimed like the main camera follow the eyes; others stay exactly as the game made them and are logged once ("camera_hook: camera ... aimed away from the main camera"). PLAYTEST-4l: still moving ("should be completely independent of the rest of the game cameras, and never move beyond the initial game set value"). Second fix: a camera follows the eyes only if it is an exact copy of the main camera (same place and aim to 1 cm / 0.8 deg), and the main camera is now picked by matching last frame's main camera instead of "the first camera drawn" - a portrait camera drawn first could otherwise become the reference, and then the real view was treated as the stray one. Zeroed camera records are never followed. If the portraits are real 3D models instead, that log stays quiet and this needs another approach.
 
 ### BUG-014 — Stick drifts / briefly disconnects in the game-camera view
 Severity: sev-2  Stage: 4  Status: closed (PLAYTEST-4k: "stick feels right now")  Reported: 2026-12-13 (user, PLAYTEST-4j)

@@ -48,6 +48,12 @@ bool g_roomValid = false;
 uint32_t g_roomGeneration = 0;
 bool g_lensValid = false;
 float g_lensFov = 0.0f, g_lensHw = 0.0f;
+// play.outside_view_window / _fade_width, adjustable in VR (hold the adjust
+// grip, right stick) with the numbers shown on screen (osd.cpp)
+float g_fadeWindow = 1.0f, g_fadeSoft = 0.15f, g_fadeSeenW = -1.0f, g_fadeSeenS = -1.0f;
+DWORD g_osdUntil = 0;
+float g_osdU = 0.5f, g_osdV = 0.4f;
+bool g_gameViewNow = false;
 
 
 view_align::State g_align;
@@ -134,6 +140,11 @@ void OnPresent() {
         g_adj = fromCfg;
         g_adjSeen = fromCfg;
         g_adjInit = true;
+    }
+    {
+        const float w = static_cast<float>(cfg->GetFloat("play.outside_view_window"));
+        const float sft = static_cast<float>(cfg->GetFloat("play.outside_view_fade_width"));
+        if (w != g_fadeSeenW || sft != g_fadeSeenS) g_fadeWindow = g_fadeSeenW = w, g_fadeSoft = g_fadeSeenS = sft;
     }
     // table.cutscene_default_view: every cutscene starts from the default
     // height/turn/scale; the player's own view (g_adj) is kept apart and comes
@@ -256,6 +267,7 @@ void OnPresent() {
     }
 
     const bool gameView = cfg->GetString("play.view") == "game_camera";
+    g_gameViewNow = gameView && active;
     AcquireSRWLockExclusive(&g_lock);
     g_active = active;
     g_lensValid = false;
@@ -276,10 +288,18 @@ void OnPresent() {
                 float q[4];
                 table::RelativeQuat(g_view, game, q);
                 const float gty = std::tan(0.5f * gfov);
+                {   // where the game camera's centre is in this eye's picture (the readout goes there)
+                    const float qi[4] = {-q[0], -q[1], -q[2], q[3]};
+                    const table::Vec3 c = table::RotateByQuat(qi, {0.0f, 0.0f, 1.0f});
+                    if (c.z > 0.1f) {
+                        g_osdU = 0.5f + 0.5f * (c.x / c.z) / std::tan(eye.fov[1]);
+                        g_osdV = 0.5f - 0.5f * (c.y / c.z) / std::tan(eye.fov[2]);
+                    }
+                }
                 xr_bridge::SetEyeFade(eye.eye, true, q, gty / ghw, gty,
-                                      static_cast<float>(cfg->GetFloat("play.outside_view_fade_width")),
+                                      g_fadeSoft,
                                       std::tan(eye.fov[1]), std::tan(eye.fov[2]),
-                                      static_cast<float>(cfg->GetFloat("play.outside_view_window")));
+                                      g_fadeWindow);
                 fadeSet = true;
                 static DWORD lastLog = 0;
                 if (time_scale::RealTicks() - lastLog > 10000) {
@@ -373,6 +393,58 @@ bool Adjust(float heightDeltaM, float turnDeltaDeg, float scaleFactor) {
     return hit;
 }
 
+bool GameViewActive() {
+    AcquireSRWLockShared(&g_lock);
+    const bool v = g_gameViewNow;
+    ReleaseSRWLockShared(&g_lock);
+    return v;
+}
+
+bool AdjustFade(float windowFactor, float softDelta) {
+    bool hit = false;
+    AcquireSRWLockExclusive(&g_lock);
+    g_fadeWindow = Clamp(g_fadeWindow * windowFactor, 1.0f, 5.0f, hit);
+    g_fadeSoft = Clamp(g_fadeSoft + softDelta, 0.02f, 1.0f, hit);
+    g_osdUntil = time_scale::RealTicks() + 3000;
+    ReleaseSRWLockExclusive(&g_lock);
+    return hit;
+}
+
+void ShowFadeValues() {
+    AcquireSRWLockExclusive(&g_lock);
+    g_osdUntil = time_scale::RealTicks() + 3000;
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+void ResetFade() {
+    AcquireSRWLockExclusive(&g_lock);
+    g_fadeWindow = 1.0f;
+    g_fadeSoft = 0.15f;
+    g_osdUntil = time_scale::RealTicks() + 3000;
+    ReleaseSRWLockExclusive(&g_lock);
+    LOG_I("tabletop: view window and edge reset to defaults");
+}
+
+void SaveFade() {
+    char w[32], sft[32];
+    AcquireSRWLockExclusive(&g_lock);
+    snprintf(w, sizeof(w), "%.2f", g_fadeWindow);
+    snprintf(sft, sizeof(sft), "%.2f", g_fadeSoft);
+    g_fadeWindow = g_fadeSeenW = std::strtof(w, nullptr);  // what the file will say
+    g_fadeSoft = g_fadeSeenS = std::strtof(sft, nullptr);
+    ReleaseSRWLockExclusive(&g_lock);
+    const bool ok = live_config::Save({{"play.outside_view_window", w}, {"play.outside_view_fade_width", sft}});
+    LOG_I("tabletop: saved view window %s, edge %s%s", w, sft, ok ? "" : " - FAILED to write lhpvr.ini");
+}
+
+bool FadeReadout(float& window, float& soft, float& u, float& v) {
+    AcquireSRWLockShared(&g_lock);
+    const bool show = g_gameViewNow && static_cast<LONG>(g_osdUntil - time_scale::RealTicks()) > 0;
+    window = g_fadeWindow, soft = g_fadeSoft, u = g_osdU, v = g_osdV;
+    ReleaseSRWLockShared(&g_lock);
+    return show;
+}
+
 void ResetAdjust() {
     AcquireSRWLockExclusive(&g_lock);
     (g_inCutscene ? g_cutAdj : g_adj) = Adj{};
@@ -413,6 +485,13 @@ void PollAdjustFile() {
     fclose(f);
     DeleteFileW(path.c_str());
     float h = 0, t = 0, s = 1;
+    if (strncmp(buf, "fade ", 5) == 0 && sscanf_s(buf + 5, "%f %f", &h, &t) == 2) {
+        // "fade window_factor edge_delta": what the right stick does in the game-camera view
+        const bool hit = AdjustFade(h, t);
+        LOG_I("tabletop: test fade adjust x%.3f, %+.3f%s", h, t, hit ? " (hit a limit)" : "");
+        SaveFade();
+        return;
+    }
     if (strncmp(buf, "reset", 5) == 0) {
         ResetAdjust();
     } else if (sscanf_s(buf, "%f %f %f", &h, &t, &s) == 3) {
