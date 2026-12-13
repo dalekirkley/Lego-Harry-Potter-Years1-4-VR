@@ -49,6 +49,7 @@ uint32_t g_roomGeneration = 0;
 bool g_lensValid = false;
 float g_lensFov = 0.0f, g_lensHw = 0.0f;
 
+
 view_align::State g_align;
 bool g_jumpedSinceAlign = false;
 std::atomic<bool> g_recenterAsked{false};
@@ -258,6 +259,7 @@ void OnPresent() {
     AcquireSRWLockExclusive(&g_lock);
     g_active = active;
     g_lensValid = false;
+    bool fadeSet = false;
     if (g_active && eye.valid && eye.stereo) {
         // vr.debug_same_eyes: both eyes from the head centre (no 3D) - diagnostic only
         const float* ep = live_config::Get()->GetBool("vr.debug_same_eyes") ? eye.headPos : eye.pos;
@@ -267,6 +269,25 @@ void OnPresent() {
             // facing its heading; the horizon stays level (head pitch only)
             table::EyeCamera(g_view, {game[12], game[13], game[14]}, table::YawOf(game),
                              static_cast<float>(cfg->GetFloat("play.world_scale")), g_headRef, p, axes);
+            // play.outside_view_fade: the host darkens what the game camera
+            // doesn't show (walls/rooms the game never built for its view)
+            float gfov = 0.0f, ghw = 0.0f;
+            if (cfg->GetBool("play.outside_view_fade") && camera_hook::GameLens(gfov, ghw) && ghw > 0.05f) {
+                float q[4];
+                table::RelativeQuat(g_view, game, q);
+                const float gty = std::tan(0.5f * gfov);
+                xr_bridge::SetEyeFade(eye.eye, true, q, gty / ghw, gty,
+                                      static_cast<float>(cfg->GetFloat("play.outside_view_fade_width")),
+                                      std::tan(eye.fov[1]), std::tan(eye.fov[2]),
+                                      static_cast<float>(cfg->GetFloat("play.outside_view_window")));
+                fadeSet = true;
+                static DWORD lastLog = 0;
+                if (time_scale::RealTicks() - lastLog > 10000) {
+                    lastLog = time_scale::RealTicks();
+                    LOG_I("tabletop: outside-view fade eye %d: game tan %.3f %.3f, eye tan %.3f %.3f, turn q %.4f %.4f %.4f %.4f",
+                          eye.eye, gty / ghw, gty, std::tan(eye.fov[1]), std::tan(eye.fov[2]), q[0], q[1], q[2], q[3]);
+                }
+            }
         } else {
             table::RoomTable room = g_room;
             room.center.y += adj.heightM;
@@ -282,6 +303,10 @@ void OnPresent() {
     // play.view = game_camera: you face the game camera's heading, so the stick
     // needs no turning (turning it by the table's heading + your table turn made
     // Harry walk off at an angle - PLAYTEST-4j "drift")
+    if (!fadeSet && eye.valid) {
+        xr_bridge::SetEyeFade(eye.eye, false, nullptr, 0, 0, 0, 0, 0);
+        if (!eye.stereo) xr_bridge::SetEyeFade(1 - eye.eye, false, nullptr, 0, 0, 0, 0, 0);  // flat: both eyes share the picture
+    }
     g_haveYaws = g_active && haveGame && !gameView;
     g_turn = turn;
     if (haveGame) g_gameYaw = table::YawOf(game);

@@ -22,3 +22,6 @@
 | 7 | Anything flicker for a single frame? | Tell me roughly when | |
 
 Then tell me "done" and anything that looked off.
+
+## Result (2026-12-13)
+User: "done, no crash, stick feels right now". BUG-012 and BUG-014 closed; BUG-013 guard never fired. New requests: flat portraits (BUG-015), fade to black outside the game camera's view (D-023).

@@ -101,6 +101,38 @@ inline void EyeCamera(float* out, Vec3 anchor, float tableYaw, float scale, cons
     out[15] = 1.0f;
 }
 
+// Rotation taking a direction given in camera A's axes (x right, y up, z
+// forward) into camera B's axes, as a quaternion (x, y, z, w) for v' = q v q*.
+// a, b: camera world matrices (rows 0-2 right, 4-6 up, 8-10 forward).
+inline void RelativeQuat(const float* a, const float* b, float* q) {
+    float m[3][3];
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j)
+            m[i][j] = b[i * 4] * a[j * 4] + b[i * 4 + 1] * a[j * 4 + 1] + b[i * 4 + 2] * a[j * 4 + 2];
+    const float t = m[0][0] + m[1][1] + m[2][2];
+    if (t > 0.0f) {
+        const float r = std::sqrt(1.0f + t) * 2.0f;
+        q[3] = 0.25f * r, q[0] = (m[2][1] - m[1][2]) / r, q[1] = (m[0][2] - m[2][0]) / r, q[2] = (m[1][0] - m[0][1]) / r;
+    } else if (m[0][0] > m[1][1] && m[0][0] > m[2][2]) {
+        const float r = std::sqrt(1.0f + m[0][0] - m[1][1] - m[2][2]) * 2.0f;
+        q[3] = (m[2][1] - m[1][2]) / r, q[0] = 0.25f * r, q[1] = (m[0][1] + m[1][0]) / r, q[2] = (m[0][2] + m[2][0]) / r;
+    } else if (m[1][1] > m[2][2]) {
+        const float r = std::sqrt(1.0f + m[1][1] - m[0][0] - m[2][2]) * 2.0f;
+        q[3] = (m[0][2] - m[2][0]) / r, q[0] = (m[0][1] + m[1][0]) / r, q[1] = 0.25f * r, q[2] = (m[1][2] + m[2][1]) / r;
+    } else {
+        const float r = std::sqrt(1.0f + m[2][2] - m[0][0] - m[1][1]) * 2.0f;
+        q[3] = (m[1][0] - m[0][1]) / r, q[0] = (m[0][2] + m[2][0]) / r, q[1] = (m[1][2] + m[2][1]) / r, q[2] = 0.25f * r;
+    }
+}
+
+// Rotate v by unit quaternion q (same formula as the host's fade shader).
+inline Vec3 RotateByQuat(const float* q, Vec3 v) {
+    const Vec3 u{q[0], q[1], q[2]};
+    auto cross = [](Vec3 a, Vec3 b) { return Vec3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; };
+    const Vec3 t = Add(cross(u, v), Mul(v, q[3]));
+    return Add(v, Mul(cross(u, t), 2.0f));
+}
+
 // The game's lens from an OpenXR field of view (angles in radians, left/down
 // negative): vertical FOV and height/width ratio of the view. Symmetric views
 // only (the host sends symmetric ones); returns false for nonsense input.

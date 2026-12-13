@@ -175,7 +175,29 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
         memcpy(g_mainThisFrame, cameraWorld, sizeof(g_mainThisFrame));
         g_haveMainThisFrame = true;
     }
-    if (!local) {
+    // render.portraits_flat: a camera aimed elsewhere than the main camera
+    // (e.g. one painting a Hogwarts moving portrait into a texture) is left
+    // exactly as the game made it - moving it with each eye gave the picture
+    // inside the frame its own 3D depth (PLAYTEST-4k)
+    bool follows = !local;
+    if (follows && cameraWorld != g_mainPtr && live_config::Get()->GetBool("render.portraits_flat")) {
+        const float* m = g_mainThisFrame;
+        const float fwd = cameraWorld[8] * m[8] + cameraWorld[9] * m[9] + cameraWorld[10] * m[10];
+        const float up = cameraWorld[4] * m[4] + cameraWorld[5] * m[5] + cameraWorld[6] * m[6];
+        if (fwd < 0.995f || up < 0.995f) {
+            follows = false;
+            static const float* seen[16] = {};
+            static unsigned nSeen = 0;
+            bool known = false;
+            for (unsigned i = 0; i < nSeen; ++i) known |= seen[i] == cameraWorld;
+            if (!known && nSeen < 16) {
+                seen[nSeen++] = cameraWorld;
+                LOG_I("camera_hook: camera %p aimed away from the main camera (at %.2f %.2f %.2f, facing %.2f %.2f %.2f) - left as the game made it (render.portraits_flat)",
+                      cameraWorld, cameraWorld[12], cameraWorld[13], cameraWorld[14], cameraWorld[8], cameraWorld[9], cameraWorld[10]);
+            }
+        }
+    }
+    if (follows) {
         // vr.headset_lens (default on): the game draws with the headset's field
         // of view. Off (BUG-010 test): the game keeps its own (picture zoomed in)
         float fov = 0.0f, hw = 0.0f;
@@ -184,7 +206,7 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
         ApplyLens(cameraWorld, lens && std::isfinite(fov) && std::isfinite(hw), fov, hw);
     }
     const bool mainOnly = live_config::Get()->GetBool("table.debug_main_only");  // BUG-010 test
-    if (!local && tabletop::Active() && (!mainOnly || memcmp(cameraWorld, g_mainThisFrame, 16 * sizeof(float)) == 0)) {
+    if (follows && tabletop::Active() && (!mainOnly || memcmp(cameraWorld, g_mainThisFrame, 16 * sizeof(float)) == 0)) {
         float replaced[16];
         tabletop::Replace(cameraWorld, g_mainThisFrame, replaced);
         g_real(outView, replaced);
@@ -231,6 +253,12 @@ bool Install() {
 }
 
 bool Installed() { return g_installed; }
+bool GameLens(float& fovV, float& hOverW) {
+    if (!g_haveGameLens) return false;
+    fovV = g_gameFov;
+    hOverW = g_gameHw;
+    return true;
+}
 unsigned CallsLastFrame() { return g_callsLast; }
 unsigned CamerasLastFrame() { return g_camCountLast; }
 unsigned StableCameras() { return g_stableCameras.load(); }

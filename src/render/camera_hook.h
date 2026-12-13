@@ -10,6 +10,7 @@ namespace lhpvr::camera_hook {
 
 bool Install();       // verifies the code signature first; false = not hooked (logged)
 bool Installed();
+bool GameLens(float& fovV, float& hOverW);  // the game's own lens (vertical FOV, height/width), before the headset's
 unsigned CallsLastFrame();
 unsigned CamerasLastFrame();  // distinct camera objects seen last frame
 // Camera count per frame once it has been steady for half a second (0 = not yet).

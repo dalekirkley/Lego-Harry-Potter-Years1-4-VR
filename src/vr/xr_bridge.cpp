@@ -442,14 +442,19 @@ bool FinishReadback(int b, int slot, bool bothEyes, int eye) {
     return slot >= 0 && CollectReadback(b) && UploadReadback(b, slot, bothEyes, eye);
 }
 
+FearVrGameCameraSample g_fade[FEARVR_EYE_COUNT] = {};  // play.outside_view_fade, per eye (host patch 0003)
+SRWLOCK g_fadeLock = SRWLOCK_INIT;
+
 void MarkReady(int i, uint64_t frameId) {
     ++g_generation;
+    AcquireSRWLockShared(&g_fadeLock);
     for (int e = 0; e < FEARVR_EYE_COUNT; ++e) {
         FearVrSlot& s = g_shared->slot[e][i];
         s.frameId = frameId;
         s.generation = g_generation;
-        memset(&s.camera, 0, sizeof(s.camera));
+        s.camera = g_fade[e];  // flags 0 = no fade (host ignores it)
     }
+    ReleaseSRWLockShared(&g_fadeLock);
     MemoryBarrier();
     InterlockedExchange(AtomicState(g_shared->slot[0][i]), FEARVR_SLOT_READY);
     InterlockedExchange(AtomicState(g_shared->slot[1][i]), FEARVR_SLOT_READY);
@@ -921,6 +926,23 @@ EyeTarget NextEye() {
 }
 
 void SetWantStereo(bool want) { g_wantStereo = want; }
+
+void SetEyeFade(int eye, bool on, const float q[4], float gameTanX, float gameTanY, float width, float eyeTanX,
+                float eyeTanY, float window) {
+    if (eye < 0 || eye >= FEARVR_EYE_COUNT) return;
+    FearVrGameCameraSample f{};
+    if (on) {
+        f.flags = FEARVR_GCF_LHPVR_FADE;
+        f.pose.qx = q[0], f.pose.qy = q[1], f.pose.qz = q[2], f.pose.qw = q[3];
+        f.pose.px = gameTanX, f.pose.py = gameTanY, f.pose.pz = width;
+        memcpy(&f.reserved0[0], &eyeTanX, sizeof(float));
+        memcpy(&f.reserved0[1], &eyeTanY, sizeof(float));
+        memcpy(&f.frameId, &window, sizeof(float));  // host patch 0003: window size
+    }
+    AcquireSRWLockExclusive(&g_fadeLock);
+    g_fade[eye] = f;
+    ReleaseSRWLockExclusive(&g_fadeLock);
+}
 bool StereoActive() { return g_wantStereo.load() && HostReady(); }
 bool HeadsetPaced() {
     static const bool flatPace = live_config::Get()->GetBool("vr.flat_pace");

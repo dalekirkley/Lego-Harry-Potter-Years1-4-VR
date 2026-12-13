@@ -14,16 +14,20 @@ Fix:
 Verified:
 ```
 
+### BUG-015 — Hogwarts moving portraits show 3D depth inside the frame
+Severity: sev-3  Stage: 4  Status: fix built (`render.portraits_flat`), verify PLAYTEST-4l  Reported: 2026-12-13 (user, PLAYTEST-4k: "The portraits on the walls of the game should be flat, the image within should not have 3D depth")
+Likely cause: the mod moved every camera the game uses with each eye; a camera painting a portrait into a texture then gave each eye a different picture inside the frame. Not reproduced on Claude's PC (the Slot 1 save is in the Leaky Cauldron, no moving portraits). Fix: only cameras aimed like the main camera follow the eyes; others stay exactly as the game made them and are logged once ("camera_hook: camera ... aimed away from the main camera"). If the portraits are real 3D models instead, that log stays quiet and this needs another approach.
+
 ### BUG-014 — Stick drifts / briefly disconnects in the game-camera view
-Severity: sev-2  Stage: 4  Status: fix built, verify PLAYTEST-4k  Reported: 2026-12-13 (user, PLAYTEST-4j)
+Severity: sev-2  Stage: 4  Status: closed (PLAYTEST-4k: "stick feels right now")  Reported: 2026-12-13 (user, PLAYTEST-4j)
 User: "there seems to be some disconnect/drift with the joystick control". Two causes in the log: (1) the stick was still turned by the old table heading plus the saved table turn (+34 deg), but in the game-camera view you face the game camera's heading - Harry walked off at an angle; fixed: no stick turning in `play.view = game_camera`. (2) the controller freshness check used GetTickCount, which the even game clock (D-020) holds back slightly - the mod sometimes judged the host silent and dropped the stick for a frame (dozens of "VR controllers not reaching the game" lines). Fixed: the clock hooks give the mod's own code real time; GetTickCount for the game never steps backwards.
 
 ### BUG-013 — Crash in the game's draw-list walk (exe+254DDB)
-Severity: sev-1  Stage: 4  Status: guarded (`game.draw_list_guard`), verify PLAYTEST-4k  Reported: 2026-12-13 (user, PLAYTEST-4j, second run, 10:38:49)
+Severity: sev-1  Stage: 4  Status: guarded (`game.draw_list_guard`); no crash and the guard never fired in PLAYTEST-4k - watch  Reported: 2026-12-13 (user, PLAYTEST-4j, second run, 10:38:49)
 Read of address 0x10 at exe+254DDB: the draw-list walk (exe+254D40, thiscall, 2 args) met a list node whose object pointer was null. Root cause not found (no fallen bodies logged; first seen in the new game-camera view). Guard: a fault in that walk skips the rest of that list for one frame and logs "draw_list_guard: ..."; the walk's current-object global (0xF54CE8) is put back. If the log shows the guard firing often, investigate what empties the entry.
 
 ### BUG-012 — Game slows down and the headset starves after pausing
-Severity: sev-1 (comfort + playability)  Stage: 4  Status: fixed on Claude's PC (20 pause/resume cycles, 0 dropped, back to 144 fps), verify PLAYTEST-4k  Reported: 2026-12-13 (user, PLAYTEST-4j: "It also started to slow down, the FPS for lower and lower")
+Severity: sev-1 (comfort + playability)  Stage: 4  Status: closed (PLAYTEST-4k: no slowdown, 0 dropped in the logs)  Reported: 2026-12-13 (user, PLAYTEST-4j: "It also started to slow down, the FPS for lower and lower")
 Switching to the flat screen between the two eyes of a headset frame left the left eye's picture slot claimed forever. Each pause (or event/cutscene switch) had a 50% chance to leak one; once none were left every eye was dropped, the game stopped waiting for the headset (~500 fps) and the headset got fewer and fewer new pictures (host game_fps 72 -> 40 -> 0). Fixed in xr_bridge: the half-drawn pair is given back on the switch, and a dropped left eye still waits for the next headset frame.
 
 ### BUG-011 — Ghosting in cutscenes on the flat screen

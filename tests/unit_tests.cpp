@@ -331,6 +331,24 @@ int main() {
         CHECK(Map(f, true).wButtons == (XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_B));
     }
 
+    {   // play.outside_view_fade: eye -> game camera rotation
+        using namespace lhpvr::table;
+        float a[16], b[16], q[4];
+        CameraWorld(a, 0.7f, 0.3f, {1, 2, 3});
+        CameraWorld(b, -0.4f, 0.5f, {0, 0, 0});
+        RelativeQuat(a, b, q);
+        const Vec3 tests[] = {{0, 0, 1}, {1, 0, 0}, {0.3f, -0.6f, 0.8f}};
+        for (const Vec3& v : tests) {
+            const Vec3 w = Add(Add(Mul({a[0], a[1], a[2]}, v.x), Mul({a[4], a[5], a[6]}, v.y)), Mul({a[8], a[9], a[10]}, v.z));
+            const Vec3 want{w.x * b[0] + w.y * b[1] + w.z * b[2], w.x * b[4] + w.y * b[5] + w.z * b[6],
+                            w.x * b[8] + w.y * b[9] + w.z * b[10]};
+            const Vec3 got = RotateByQuat(q, v);
+            CHECK(std::fabs(got.x - want.x) < 1e-4f && std::fabs(got.y - want.y) < 1e-4f && std::fabs(got.z - want.z) < 1e-4f);
+        }
+        RelativeQuat(a, a, q);  // same camera: no turn
+        CHECK(std::fabs(q[3]) > 0.9999f);
+    }
+
     {   // shader pair precompile: learn vertex->pixel line swaps, predict the pixel source
         using namespace lhpvr::shader_pairs;
         Rules r;

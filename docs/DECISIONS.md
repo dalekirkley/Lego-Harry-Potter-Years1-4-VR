@@ -157,3 +157,9 @@ Date: 2026-12-13. User after PLAYTEST-4i: "Set the player camera to match the or
 - `input.left_stick_walks` (default on): the left controller stick always walks; the dominant-hand setting still mirrors buttons, triggers and grips.
 - Comfort risk: in the game-camera view the game moves your viewpoint (camera follows Harry, turns at corners). Watched in PLAYTEST-4j; fallback is `play.view = table`.
 
+### D-023 — Fade to black outside the game camera's view; portraits flat
+Date: 2026-12-13. User after PLAYTEST-4k: "Can we make the walls/areas outside of the camera view fade to black"; "The portraits on the walls of the game should be flat".
+- `play.outside_view_fade` (default on, game-camera view only): the headset host darkens each eye's picture outside the game camera's own view (its lens is narrow: ~38 deg tall, ~62 deg wide, measured from the game's projection 1.652/2.937), with a soft edge (`play.outside_view_fade_width`, 0.15) and an optional wider clear window (`play.outside_view_window`, 1.0 = exactly the game's view). Done in the host's eye shader (host patch 0003-outside-view-fade): the game uses a PURE D3D9 device, so the mod can't blend on the game side (the old vignette could only Clear rectangles). Per eye, the mod sends the eye->game-camera rotation and the lens tangents in the slot's camera record (flag FEARVR_GCF_LHPVR_FADE; no shared-layout change). Checked: shader compiles (fxc ps_4_0), host starts; the formula applied to a captured frame gives the expected window.
+- Known cost: the hearts / stud counter are drawn flat at the picture's edges and get faded too. Shrinking them via the overlay cameras was tried and does not work (those cameras only draw the small 3D character portraits). Proper HUD placement belongs to the HUD stage.
+- `render.portraits_flat` (default on): see BUG-015.
+

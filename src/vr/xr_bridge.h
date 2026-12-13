@@ -40,6 +40,10 @@ EyeTarget NextEye();
 
 // The game wants stereo for the coming frames (gameplay view is active).
 void SetWantStereo(bool want);
+// play.outside_view_fade: what the host darkens in this eye's picture -
+// q rotates eye view space into game-camera space; tans are tan(half fov).
+void SetEyeFade(int eye, bool on, const float q[4], float gameTanX, float gameTanY, float width, float eyeTanX,
+                float eyeTanY, float window = 1.0f);
 bool StereoActive();  // the game is drawing alternate eyes for the headset now
 bool HeadsetPaced();  // the headset sets the game's frame rhythm (3D, or the flat screen with vr.flat_pace)
 
