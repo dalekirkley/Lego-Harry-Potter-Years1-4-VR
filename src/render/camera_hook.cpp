@@ -7,6 +7,7 @@
 #include <MinHook.h>
 
 #include <atomic>
+#include <intrin.h>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -185,7 +186,48 @@ void NoteNaN(const char* what, float a, float b) {
     if (k <= 20 || k % 1000 == 0) LOG_E("camera_hook: %s is not a number (%f, %f) - %ld times so far", what, a, b, k);
 }
 
+// The game's screen-rectangle matrix (build 660): SetCamera (0x97F290)
+// multiplies every camera's projection by these 16 floats, right after it
+// calls BuildView. Identity for the normal views; the moving portraits set it
+// so their little set lands on the canvas's rectangle on screen (BUG-015).
+float* const kScreenRect = reinterpret_cast<float*>(0x010535A0);
+
+bool IsIdentity(const float* m) {
+    for (int i = 0; i < 16; ++i)
+        if (std::fabs(m[i] - ((i % 5) == 0 ? 1.f : 0.f)) > 1e-5f) return false;
+    return true;
+}
+
+// Diagnostic (BUG-015): log a non-identity screen rectangle with the code
+// addresses on the stack (who asked for it), a few times per session.
+void NoteScreenRect(const float* cameraWorld) {
+    static int logged = 0;
+    if (logged >= 12) return;
+    float r[16];
+    __try {
+        memcpy(r, kScreenRect, sizeof(r));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return;
+    }
+    if (IsIdentity(r)) return;
+    ++logged;
+    char trail[256] = "";
+    int n = 0, len = 0;
+    const DWORD* sp = reinterpret_cast<const DWORD*>(_AddressOfReturnAddress());
+    for (int i = 0; i < 400 && n < 14; ++i) {
+        const DWORD v = sp[i];
+        if (v >= 0x00401000 && v < 0x00C00000) {
+            len += snprintf(trail + len, sizeof(trail) - len, " %08lX", v);
+            ++n;
+        }
+    }
+    LOG_I("camera_hook: screen rect for camera %p at %.2f %.2f %.2f: sx %.4f sy %.4f ox %.4f oy %.4f (m %.3f %.3f %.3f %.3f | %.3f %.3f %.3f %.3f | %.3f %.3f %.3f %.3f | %.3f %.3f %.3f %.3f) stack:%s",
+          cameraWorld, cameraWorld[12], cameraWorld[13], cameraWorld[14], r[0], r[5], r[12], r[13], r[0], r[1], r[2],
+          r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15], trail);
+}
+
 void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
+    NoteScreenRect(cameraWorld);
     ++g_calls;
     NoteCamera(cameraWorld);
     if (g_dumpActive) RecordDump(outView, cameraWorld);

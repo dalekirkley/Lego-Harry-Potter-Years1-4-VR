@@ -127,6 +127,61 @@ HRESULT STDMETHODCALLTYPE HookDrawIndexed(IDirect3DDevice9* d, D3DPRIMITIVETYPE 
     return g_realDrawIndexed(d, t, base, minIdx, nv, start, count);
 }
 
+// Render state the portal/stencil questions need (BUG-015): logged only
+// while a frame dump is being written.
+constexpr int kSetRenderTarget = 37, kSetDepthStencilSurface = 39, kClear = 43, kSetRenderState = 57;
+using SetRT_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, DWORD, IDirect3DSurface9*);
+using SetDS_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, IDirect3DSurface9*);
+using Clear_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, DWORD, const D3DRECT*, DWORD, D3DCOLOR, float, DWORD);
+using SetRS_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, D3DRENDERSTATETYPE, DWORD);
+SetRT_t g_realSetRT = nullptr;
+SetDS_t g_realSetDS = nullptr;
+Clear_t g_realClear = nullptr;
+SetRS_t g_realSetRS = nullptr;
+
+const char* StateName(D3DRENDERSTATETYPE s) {
+    switch (s) {
+        case D3DRS_ZENABLE: return "ZENABLE";
+        case D3DRS_ZWRITEENABLE: return "ZWRITE";
+        case D3DRS_ZFUNC: return "ZFUNC";
+        case D3DRS_STENCILENABLE: return "STENCIL";
+        case D3DRS_STENCILFAIL: return "ST_FAIL";
+        case D3DRS_STENCILZFAIL: return "ST_ZFAIL";
+        case D3DRS_STENCILPASS: return "ST_PASS";
+        case D3DRS_STENCILFUNC: return "ST_FUNC";
+        case D3DRS_STENCILREF: return "ST_REF";
+        case D3DRS_STENCILMASK: return "ST_MASK";
+        case D3DRS_STENCILWRITEMASK: return "ST_WMASK";
+        case D3DRS_COLORWRITEENABLE: return "COLORWRITE";
+        case D3DRS_TWOSIDEDSTENCILMODE: return "ST_TWOSIDED";
+        case D3DRS_SCISSORTESTENABLE: return "SCISSOR";
+        case D3DRS_CLIPPLANEENABLE: return "CLIPPLANES";
+        default: return nullptr;
+    }
+}
+
+HRESULT STDMETHODCALLTYPE HookSetRS(IDirect3DDevice9* d, D3DRENDERSTATETYPE s, DWORD v) {
+    if (g_dumping && g_dump)
+        if (const char* n = StateName(s)) fprintf(g_dump, "  rs %s = %lu\n", n, v);
+    return g_realSetRS(d, s, v);
+}
+HRESULT STDMETHODCALLTYPE HookSetRT(IDirect3DDevice9* d, DWORD i, IDirect3DSurface9* rt) {
+    if (g_dumping && g_dump) {
+        D3DSURFACE_DESC desc{};
+        if (rt) rt->GetDesc(&desc);
+        fprintf(g_dump, "  RT%lu = %p (%ux%u fmt %d)\n", i, static_cast<void*>(rt), desc.Width, desc.Height, desc.Format);
+    }
+    return g_realSetRT(d, i, rt);
+}
+HRESULT STDMETHODCALLTYPE HookSetDS(IDirect3DDevice9* d, IDirect3DSurface9* ds) {
+    if (g_dumping && g_dump) fprintf(g_dump, "  DS = %p\n", static_cast<void*>(ds));
+    return g_realSetDS(d, ds);
+}
+HRESULT STDMETHODCALLTYPE HookClear(IDirect3DDevice9* d, DWORD n, const D3DRECT* r, DWORD flags, D3DCOLOR c, float z, DWORD st) {
+    if (g_dumping && g_dump) fprintf(g_dump, "  CLEAR flags %lu rects %lu color %08lX z %.2f stencil %lu\n", flags, n, c, z, st);
+    return g_realClear(d, n, r, flags, c, z, st);
+}
+
 HRESULT STDMETHODCALLTYPE HookCreateVS(IDirect3DDevice9* d, const DWORD* code, IDirect3DVertexShader9** out) {
     const HRESULT hr = g_realCreateVS(d, code, out);
     if (SUCCEEDED(hr) && out && *out && code) {
@@ -263,6 +318,11 @@ void InstallDeviceHooks(IDirect3DDevice9* dev) {
          "DrawPrimitive");
     Hook(dev, kDrawIndexedPrimitive, reinterpret_cast<void*>(&HookDrawIndexed),
          reinterpret_cast<void**>(&g_realDrawIndexed), "DrawIndexedPrimitive");
+    Hook(dev, kSetRenderState, reinterpret_cast<void*>(&HookSetRS), reinterpret_cast<void**>(&g_realSetRS), "SetRenderState");
+    Hook(dev, kSetRenderTarget, reinterpret_cast<void*>(&HookSetRT), reinterpret_cast<void**>(&g_realSetRT), "SetRenderTarget");
+    Hook(dev, kSetDepthStencilSurface, reinterpret_cast<void*>(&HookSetDS), reinterpret_cast<void**>(&g_realSetDS),
+         "SetDepthStencilSurface");
+    Hook(dev, kClear, reinterpret_cast<void*>(&HookClear), reinterpret_cast<void**>(&g_realClear), "Clear");
 }
 
 void OnPresent() {
@@ -277,11 +337,33 @@ void OnPresent() {
         const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
         // Optional override: first line of the trigger file = hex address of a
         // camera record to watch (view.row3.x at +0x30, viewProj.m00 at +0x40).
+        // Or lines "@hexaddr label" (up to 4): watch exactly those addresses.
         uintptr_t target = 0;
+        uintptr_t exact[4] = {};
+        static char exactLabels[4][32];
+        int nExact = 0;
         if (FILE* t = _wfsopen(watchTrigger.c_str(), L"r", _SH_DENYNO)) {
             char line[64] = "";
-            if (fgets(line, sizeof(line), t)) target = static_cast<uintptr_t>(strtoul(line, nullptr, 16));
+            while (fgets(line, sizeof(line), t)) {
+                if (line[0] == '@' && nExact < 4) {
+                    char lab[32] = "";
+                    unsigned a = 0;
+                    if (sscanf_s(line + 1, "%x %31s", &a, lab, static_cast<unsigned>(sizeof(lab))) >= 1) {
+                        exact[nExact] = a;
+                        strcpy_s(exactLabels[nExact], lab[0] ? lab : "addr");
+                        ++nExact;
+                    }
+                } else if (!target && !nExact) {
+                    target = static_cast<uintptr_t>(strtoul(line, nullptr, 16));
+                }
+            }
             fclose(t);
+        }
+        if (nExact) {
+            const char* labs[4] = {exactLabels[0], exactLabels[1], exactLabels[2], exactLabels[3]};
+            DeleteFileW(watchTrigger.c_str());
+            watch::Arm(exact, labs, 3);
+            return;
         }
         DeleteFileW(watchTrigger.c_str());
         uintptr_t addrs[4] = {base + 0xCD46F0 + 0x30, base + 0xCD47B0, 0, 0};
