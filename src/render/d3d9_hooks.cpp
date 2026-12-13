@@ -75,6 +75,9 @@ using Present_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, const RECT*, co
 CreateDevice_t g_realCreateDevice = nullptr;
 Reset_t g_realReset = nullptr;
 Present_t g_realPresent = nullptr;
+using TestCoop_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*);
+TestCoop_t g_realTestCoop = nullptr;
+constexpr int kDevice_TestCooperativeLevel = 3;
 
 std::atomic<uint32_t> g_deviceHooked{0}, g_frames{0}, g_markers{0}, g_resets{0};
 DWORD g_firstFrameTick = 0;
@@ -150,6 +153,27 @@ void DrawMarker(IDirect3DDevice9* dev) {
     backBuffer->Release();
 }
 
+// vr.d3d9ex (BUG-010): an Ex device's Present can return success codes a
+// classic device never does - S_PRESENT_OCCLUDED (window covered, e.g. by
+// the SteamVR dashboard) and S_PRESENT_MODE_CHANGED. A 2010 game may take
+// anything but D3D_OK as "device lost" and start tearing objects down, so the
+// game sees D3D_OK, as it would have before. Logged (first 20 + counts).
+HRESULT ShieldPresentResult(HRESULT hr) {
+    if (!g_deviceIsEx || hr == D3D_OK) return hr;
+    static LONG seen = 0;
+    const LONG n = InterlockedIncrement(&seen);
+    const bool shield = hr == S_PRESENT_OCCLUDED || hr == S_PRESENT_MODE_CHANGED;
+    if (n <= 20 || n % 1000 == 0)
+        LOG_W("Present returned 0x%08lX (%s, %ld so far)%s", hr,
+              hr == S_PRESENT_OCCLUDED ? "window covered" : hr == S_PRESENT_MODE_CHANGED ? "display mode changed" : "other",
+              n, shield ? " - game told D3D_OK" : "");
+    return shield ? D3D_OK : hr;
+}
+
+HRESULT STDMETHODCALLTYPE HookTestCoop(IDirect3DDevice9* dev) {
+    return ShieldPresentResult(g_realTestCoop(dev));  // same Ex-only codes as Present
+}
+
 HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, const RECT* dst, HWND wnd,
                                       const RGNDATA* dirty) {
     LARGE_INTEGER presentStart;
@@ -200,7 +224,8 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
         lhpvr::hitch_probe::OnPresent((now.QuadPart - presentStart.QuadPart) * 1000.0 / f.QuadPart);
         lhpvr::ex_survey::OnPresent();
     }
-    return g_realPresent(dev, src, dst, wnd, dirty);
+    const HRESULT hr = g_realPresent(dev, src, dst, wnd, dirty);
+    return ShieldPresentResult(hr);
 }
 
 HRESULT STDMETHODCALLTYPE HookReset(IDirect3DDevice9* dev, D3DPRESENT_PARAMETERS* pp) {
@@ -271,6 +296,9 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
                        reinterpret_cast<void**>(&g_realPresent), "IDirect3DDevice9::Present");
         ok &= Hook(VtableSlot(*out, kDevice_Reset), reinterpret_cast<void*>(&HookReset),
                    reinterpret_cast<void**>(&g_realReset), "IDirect3DDevice9::Reset");
+        if (g_deviceIsEx)
+            Hook(VtableSlot(*out, kDevice_TestCooperativeLevel), reinterpret_cast<void*>(&HookTestCoop),
+                 reinterpret_cast<void**>(&g_realTestCoop), "IDirect3DDevice9::TestCooperativeLevel");
         g_deviceHooked = ok ? 1 : 0;
         lhpvr::camera_hook::Install();
         lhpvr::motion_blur::Install(*out);
