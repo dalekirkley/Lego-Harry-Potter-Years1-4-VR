@@ -840,10 +840,9 @@ void OnPresent(IDirect3DDevice9* game) {
     // does, so animation steps evenly at the headset's rate; off: never hold
     // the game and copy at most one frame per headset frame (game runs
     // unlimited, motion choppy - PLAYTEST-4d)
-    // Not while fast-forwarding: at x4 game speed, 72 paced frames each jump 4
-    // frames of animation (choppy, PLAYTEST-4e); unlimited frames stay smooth.
-    static const bool paceOn = live_config::Get()->GetBool("vr.flat_pace");
-    const bool pace = paceOn && time_scale::Applied() <= 1.0;
+    // Also while fast-forwarding: switching pacing off then made the intro
+    // choppy (A presses flick fast-forward on and off, PLAYTEST-4f).
+    static const bool pace = live_config::Get()->GetBool("vr.flat_pace");
     if ((pace ? NextRequest(g_lastDone, req) : ReadRequest(req)) && req.frameId != g_lastDone)
         SetNext(Kind::Mono, 0, req);
     else

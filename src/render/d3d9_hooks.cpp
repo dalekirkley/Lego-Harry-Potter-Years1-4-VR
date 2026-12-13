@@ -209,6 +209,12 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
             fpsFrames = frame;
         }
     }
+    {   // BUG-010: the last crash went unrecorded - something replaced our
+        // crash filter after start-up; put it back every 5 s (chains to theirs)
+        static DWORD crashTick = 0;
+        const DWORD now = lhpvr::time_scale::RealTicks();
+        if (now - crashTick >= 5000) crashTick = now, lhpvr::crash_log::Install();
+    }
     if (!g_smokeLogged && GetTickCount() - g_firstFrameTick > 10000) {
         g_smokeLogged = true;
         LOG_I("SMOKE: proxy=ok mode=ACTIVE device_hooked=%u frames=%u markers=%u camera_hook=%s "

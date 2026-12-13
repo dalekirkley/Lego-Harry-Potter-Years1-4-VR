@@ -108,7 +108,10 @@ LONG WINAPI Filter(EXCEPTION_POINTERS* ep) {
 void Install() {
     if (!live_config::Get()->GetBool("diagnostics.crash_log")) return;
     const LPTOP_LEVEL_EXCEPTION_FILTER prev = SetUnhandledExceptionFilter(&Filter);
-    if (prev != &Filter) g_prev = prev;
+    if (prev != &Filter) {
+        if (g_on && prev) LOG_W("crash_log: another crash filter (%p) had replaced ours - ours is back, theirs still runs after", prev);
+        if (prev) g_prev = prev;
+    }
     if (!g_on) LOG_I("crash_log: on (a crash writes details here and a minidump to lhpvr-logs)");
     g_on = true;
 }
