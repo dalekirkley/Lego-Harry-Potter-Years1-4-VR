@@ -26,3 +26,7 @@
 | 11 | If you see a magic selection icon at the wrong depth (BUG-018), take a snapshot as in step 7 | One buzz | |
 
 Then tell me "done", plus: do the portraits look right now? Anything odd about the message's placement?
+
+## Result (2026-12-13, user)
+- Portraits: "You fixed it!" -> BUG-015 fixed.
+- Message placement (steps 8-10) and app name (step 2): not reported yet.
