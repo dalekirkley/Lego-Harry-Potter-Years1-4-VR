@@ -127,7 +127,9 @@ bool ReadPlayer(table::Vec3& out) {
 // motion gives small second differences; a shake gives large ones. Per eye,
 // every 10 s: camera position, table anchor and table heading (game units).
 struct ShakeStat {
-    float pos[3][3] = {}, anc[3][3] = {}, yaw[3] = {};
+    float pos[3][3] = {}, anc[3][3] = {}, yaw[3] = {}, fwd[3][3] = {}, hfwd[3][3] = {};
+    double fwdSum = 0, hfwdSum = 0;
+    float fwdMax = 0, hfwdMax = 0;
     int n = 0;
     double camSum = 0, ancSum = 0, yawSum = 0;
     float camMax = 0, ancMax = 0, yawMax = 0;
@@ -143,20 +145,31 @@ float Second(const float a[3][3]) {
     }
     return std::sqrt(s);
 }
-void NoteEyeShake(int e, const float* view, const table::Vec3& anchor, float yaw) {
+void NoteEyeShake(int e, const float* view, const table::Vec3& anchor, float yaw, const float* quat) {
     if (e < 0 || e > 1) return;
     ShakeStat& st = g_shake[e];
     for (int i = 0; i < 2; ++i) {
         memcpy(st.pos[i], st.pos[i + 1], sizeof(st.pos[i]));
         memcpy(st.anc[i], st.anc[i + 1], sizeof(st.anc[i]));
         st.yaw[i] = st.yaw[i + 1];
+        memcpy(st.fwd[i], st.fwd[i + 1], sizeof(st.fwd[i]));
+        memcpy(st.hfwd[i], st.hfwd[i + 1], sizeof(st.hfwd[i]));
     }
+    // facing: the eye camera's forward axis, and the headset's own (OpenXR forward = q * (0,0,-1))
+    st.fwd[2][0] = view[8], st.fwd[2][1] = view[9], st.fwd[2][2] = view[10];
+    const float qx = quat[0], qy = quat[1], qz = quat[2], qw = quat[3];
+    st.hfwd[2][0] = -2.0f * (qx * qz + qw * qy);
+    st.hfwd[2][1] = -2.0f * (qy * qz - qw * qx);
+    st.hfwd[2][2] = -(1.0f - 2.0f * (qx * qx + qy * qy));
     st.pos[2][0] = view[12], st.pos[2][1] = view[13], st.pos[2][2] = view[14];
     st.anc[2][0] = anchor.x, st.anc[2][1] = anchor.y, st.anc[2][2] = anchor.z;
     st.yaw[2] = yaw;
     if (++st.n < 3) return;
     const float c = Second(st.pos), a = Second(st.anc), y = std::fabs(st.yaw[2] - 2 * st.yaw[1] + st.yaw[0]);
     st.camSum += c, st.ancSum += a, st.yawSum += y, ++st.count;
+    const float f = Second(st.fwd), hf = Second(st.hfwd);
+    st.fwdSum += f, st.hfwdSum += hf;
+    st.fwdMax = (std::max)(st.fwdMax, f), st.hfwdMax = (std::max)(st.hfwdMax, hf);
     st.camMax = (std::max)(st.camMax, c), st.ancMax = (std::max)(st.ancMax, a), st.yawMax = (std::max)(st.yawMax, y);
     const DWORD t = time_scale::RealTicks();
     if (e == 1 && t - g_shakeLog >= 10000) {
@@ -167,6 +180,10 @@ void NoteEyeShake(int e, const float* view, const table::Vec3& anchor, float yaw
                 LOG_I("tabletop: eye %d camera unevenness avg %.5f max %.5f | table anchor / game camera avg %.5f max %.5f | heading avg %.6f max %.6f (%d frames)",
                       k, s2.camSum / s2.count, s2.camMax, s2.ancSum / s2.count, s2.ancMax, s2.yawSum / s2.count, s2.yawMax,
                       s2.count);
+            if (s2.count)
+                LOG_I("tabletop: eye %d facing unevenness: eye camera avg %.6f max %.6f | headset avg %.6f max %.6f",
+                      k, s2.fwdSum / s2.count, s2.fwdMax, s2.hfwdSum / s2.count, s2.hfwdMax);
+            s2.fwdSum = s2.hfwdSum = 0, s2.fwdMax = s2.hfwdMax = 0;
             s2.camSum = s2.ancSum = s2.yawSum = 0, s2.camMax = s2.ancMax = s2.yawMax = 0, s2.count = 0;
         }
     }
@@ -337,7 +354,7 @@ void OnPresent() {
             // facing its heading; the horizon stays level (head pitch only)
             table::EyeCamera(g_view, {game[12], game[13], game[14]}, table::YawOf(game),
                              static_cast<float>(cfg->GetFloat("play.world_scale")), g_headRef, p, axes);
-            NoteEyeShake(eye.eye, g_view, {game[12], game[13], game[14]}, table::YawOf(game));
+            NoteEyeShake(eye.eye, g_view, {game[12], game[13], game[14]}, table::YawOf(game), eye.quat);
             // play.outside_view_fade: the host darkens what the game camera
             // doesn't show (walls/rooms the game never built for its view)
             // play.return_to_area: head moved too far from where you recentred
@@ -391,7 +408,7 @@ void OnPresent() {
             table::RoomTable room = g_room;
             room.center.y += adj.heightM;
             table::EyeCamera(g_view, g_anchor, g_tableYaw + turn, scale, room, p, axes);
-            NoteEyeShake(eye.eye, g_view, g_anchor, g_tableYaw + turn);
+            NoteEyeShake(eye.eye, g_view, g_anchor, g_tableYaw + turn, eye.quat);
         }
         g_lensValid = table::LensFromFov(eye.fov[0], eye.fov[1], eye.fov[2], eye.fov[3], g_lensFov, g_lensHw);
     } else if (g_active && gameView && haveGame) {

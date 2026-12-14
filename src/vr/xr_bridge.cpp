@@ -2,6 +2,8 @@
 
 #include <vector>
 #include <windows.h>
+
+#include <cmath>
 #include <d3d9.h>
 
 #include <atomic>
@@ -725,6 +727,22 @@ void SetNext(Kind kind, int eye, const FearVrRenderRequest& req) {
     }
     g_next = t;
     ReleaseSRWLockExclusive(&g_lock);
+    if (kind == Kind::Stereo) {  // BUG-019: how the headset's two eye views relate (every 10 s)
+        static DWORD last = 0;
+        const DWORD now = GetTickCount();
+        if (now - last >= 10000) {
+            last = now;
+            const FearVrPose& a = req.eye[0].pose;
+            const FearVrPose& b = req.eye[1].pose;
+            const float dot = std::fabs(a.qx * b.qx + a.qy * b.qy + a.qz * b.qz + a.qw * b.qw);
+            const float ang = 2.0f * std::acos(dot > 1.0f ? 1.0f : dot) * 57.29578f;
+            const float dx = b.px - a.px, dy = b.py - a.py, dz = b.pz - a.pz;
+            LOG_I("xr_bridge: eye views: %.1f mm apart, turned %.2f deg from each other; fov L %.3f %.3f %.3f %.3f R %.3f %.3f %.3f %.3f",
+                  std::sqrt(dx * dx + dy * dy + dz * dz) * 1000.0f, ang, req.eye[0].fov.angleLeft, req.eye[0].fov.angleRight,
+                  req.eye[0].fov.angleUp, req.eye[0].fov.angleDown, req.eye[1].fov.angleLeft, req.eye[1].fov.angleRight,
+                  req.eye[1].fov.angleUp, req.eye[1].fov.angleDown);
+        }
+    }
 }
 
 // The newest request; if it is the one just finished, wait (bounded) for the next.
