@@ -70,6 +70,7 @@ DIPUP_t g_dipup = nullptr;
 
 bool g_on = false;
 bool g_flag = true;  // hud.panel, read once per frame
+bool g_show = true;  // hud.panel_show (BUG-019 test: capture the HUD but do not show the panel)
 IDirect3DDevice9* g_dev = nullptr;
 HudShare* g_share = nullptr;
 IDirect3DTexture9* g_tex[2] = {};
@@ -313,6 +314,7 @@ void OnPresent() {
     EndRedirect();
     g_flag = live_config::Get()->GetBool("hud.panel");
     g_rightScratch = live_config::Get()->GetBool("hud.panel_right_eye_draw");
+    g_show = live_config::Get()->GetBool("hud.panel_show");
     const int eye = tabletop::FrameEye();  // the eye of the frame just finished
     if (eye == 0) {
         if (g_captured) g_pending = true, g_pendingBuf = g_write;
@@ -324,7 +326,7 @@ void OnPresent() {
             InterlockedIncrement64(&g_share->generation);
             g_write ^= 1;
         }
-        g_share->visible = g_pending ? 1 : 0;
+        g_share->visible = g_pending && g_show ? 1 : 0;
         g_pending = false;
     } else {
         g_share->visible = 0;
