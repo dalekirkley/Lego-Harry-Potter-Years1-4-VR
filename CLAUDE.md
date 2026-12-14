@@ -11,7 +11,7 @@ Read this first, every session.
 ## How we work
 - If the `vr-mod-vibecoding-wizard` skill is available, load it and follow it. This project was set up with it (setup wizard, game research and framework research are done).
 - Mode: **agentic** (Claude Code on the user's PC, Windows). Planning happened in a claude.ai chat; everything decided there is in `docs/`.
-- Gate: **hard** for Stages 0–4 (stop after each stage, hand over a playtest, wait for results), then revisit.
+- Gate: **hard** for every stage (stop after each stage, hand over a playtest, wait for results). Stages 0–4 used it; the user chose to keep it after Stage 4 (D-031).
 - On session start, read `docs/PHASE_PLAN.md` (status board + current stage), `docs/QUESTIONS.md`, open sev-1/sev-2 in `docs/BUGS.md`, and the last 3 entries of `docs/DECISIONS.md`. Then tell the user in two sentences where things stand.
 - Post the status board (format in PHASE_PLAN.md) at every gate, on resume, and when asked "where are we".
 - Every feature gets an on/off flag in `config/schema.json`. Never write "confirmed" in TARGET_PROFILE.md until the game visibly reacted.

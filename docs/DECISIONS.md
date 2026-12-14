@@ -211,3 +211,8 @@ Date: 2026-12-13. User: "Yes, find a way" (to using the game's font).
 **Rejected:** remapping the canvas shader to the flat screen (the canvas does not sample by screen position; it samples its picture's slot); per-eye screen rectangles (`render.portraits_eye_window`, kept off: partial).
 **Risk:** another kind of 512x512 picture would also be drawn whole; none seen so far. Signature-checked; if the game code differs the flag logs "unavailable" and nothing changes.
 
+## D-031 — Hard gate kept after Stage 4 (2026-12-13)
+**Context:** CLAUDE.md set hard gates for Stages 0–4, then a revisit. Options offered: hard (stop and playtest after every stage), soft (build ahead, test in batches), or hard for 5T then soft.
+**Decision (user):** "hard" — every remaining stage stops for a playtest before the next starts.
+**Why:** Stage 5T moves the world by hand, the most comfort-sensitive stage left; problems are caught before later work builds on them.
+
