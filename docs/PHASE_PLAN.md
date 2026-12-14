@@ -120,13 +120,15 @@ Gate: closed 2026-12-13 with nothing new built (D-032, D-033); no playtest neede
 Exit: works or is logged as dropped.
 
 ### Stage 8 — HUD, menus, cutscenes, audio
-- [ ] UI inventory (hearts, studs, portraits, spell wheel, pause, hub menus, cheat entry, loading, level select) classified per the wizard table
-- [ ] Hearts/studs anchored to the table edge or wrist; menus on a floating panel; loading on a virtual screen
-- [ ] Cutscenes play on the table (default) or a virtual screen (option)
-- [ ] Button prompts show Steam Frame buttons (text/glyph substitution)
-- [ ] Audio listener follows the head
-- [ ] Layout mode: grab/move/scale every UI element
-Exit: everything readable, nothing at zero depth.
+Brief (2026-12-13). What exists already and what is left:
+- [x] Cutscenes: flat 16:9 screen with the game's own camera (D-019, tested). Kept as is.
+- [x] Menus, pause, loading, in-level events: the same 16:9 screen (D-019/D-022). Kept as is.
+- [ ] **In-play HUD** (hearts, studs, character faces, spell icons, "Press Start" for player 2): today the game paints it at the edges of each eye's picture: the same spot in both eyes (so it looks infinitely far away), stuck to your head, and partly cut off at the lens edge. Plan: catch the HUD drawing in its own picture and show it on a panel in the room (placement: user's choice, see below). Flag `hud.panel`.
+- [ ] **BUG-018** magic selection icon at the wrong depth: check whether it is part of the HUD drawing (then it lands on the panel - wrong) or a 3D marker in the scene (then it needs its own fix). Needs a look at the frame dump while targeting.
+- [ ] **Button prompts**: the game shows Xbox A/B/X/Y pictures. The Steam Frame's right controller has the same A/B/X/Y letters, so no substitution unless the user finds a mismatch (Start/Back = Menu/View).
+- [ ] **Audio**: the game's sound follows the game camera, which the table centres on. Head-following sound suits first-person; for a tabletop it would make the miniature sound oddly placed. Kept as the game's own, unless the user asks.
+- [ ] **Layout**: no hand grabbing (D-032): the HUD panel is moved with the adjust grip + sticks, like the table.
+Exit: everything readable, nothing at zero depth (HUD on a panel at a real distance), PLAYTEST-8 passes.
 
 ### Stage 9 — In-VR settings menu
 - [ ] Opened by binding and (if possible) from the game's pause menu
