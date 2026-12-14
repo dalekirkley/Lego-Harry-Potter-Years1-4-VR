@@ -12,7 +12,7 @@ Mode: agentic | Gate: hard | Stage 8 of 10 (Stage 0 passed 2026-12-08, Stages 1�
 ⬜ Not started   Table grabbing (5T) · wand pointer (6T) · hearts and character faces onto the HUD panel (they are 3D, see Stage 8) · moving the HUD panel with the adjust grip · in-VR settings · better antialiasing: SMAA in the headset program first, DLAA maybe later (D-028; FSR 3 needs DirectX 12, not possible here) · packaging
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
 ❓ Need from you   Nothing
-🐞 Open bugs   BUG-018 (sev-2): magic selection icon at the wrong depth — needs your snapshot · BUG-013 (sev-1): crash in the game's drawing code — safety net, never fired since · BUG-011 (sev-3): cutscene ghosting — same even clock on the flat screen, needs your check  · BUG-008 (sev-2) + BUG-001 (sev-3): judder — fix built, needs your headset check · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8
+🐞 Open bugs   BUG-019 (sev-2): slight shake in the right eye - needs detail · BUG-018 (sev-2): magic selection icon at the wrong depth — needs your snapshot · BUG-013 (sev-1): crash in the game's drawing code — safety net, never fired since · BUG-011 (sev-3): cutscene ghosting — same even clock on the flat screen, needs your check  · BUG-008 (sev-2) + BUG-001 (sev-3): judder — fix built, needs your headset check · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8
 ▶ Next   You: PLAYTEST-8c (HUD panel, about 15 minutes).
 
 ---
