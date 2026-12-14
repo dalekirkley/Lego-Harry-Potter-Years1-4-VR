@@ -123,6 +123,55 @@ bool ReadPlayer(table::Vec3& out) {
 
 }  // namespace
 
+// BUG-019 diagnostic: how unevenly each eye's camera moves. Smooth head
+// motion gives small second differences; a shake gives large ones. Per eye,
+// every 10 s: camera position, table anchor and table heading (game units).
+struct ShakeStat {
+    float pos[3][3] = {}, anc[3][3] = {}, yaw[3] = {};
+    int n = 0;
+    double camSum = 0, ancSum = 0, yawSum = 0;
+    float camMax = 0, ancMax = 0, yawMax = 0;
+    int count = 0;
+};
+ShakeStat g_shake[2];
+DWORD g_shakeLog = 0;
+float Second(const float a[3][3]) {
+    float s = 0;
+    for (int k = 0; k < 3; ++k) {
+        const float d = a[2][k] - 2 * a[1][k] + a[0][k];
+        s += d * d;
+    }
+    return std::sqrt(s);
+}
+void NoteEyeShake(int e, const float* view, const table::Vec3& anchor, float yaw) {
+    if (e < 0 || e > 1) return;
+    ShakeStat& st = g_shake[e];
+    for (int i = 0; i < 2; ++i) {
+        memcpy(st.pos[i], st.pos[i + 1], sizeof(st.pos[i]));
+        memcpy(st.anc[i], st.anc[i + 1], sizeof(st.anc[i]));
+        st.yaw[i] = st.yaw[i + 1];
+    }
+    st.pos[2][0] = view[12], st.pos[2][1] = view[13], st.pos[2][2] = view[14];
+    st.anc[2][0] = anchor.x, st.anc[2][1] = anchor.y, st.anc[2][2] = anchor.z;
+    st.yaw[2] = yaw;
+    if (++st.n < 3) return;
+    const float c = Second(st.pos), a = Second(st.anc), y = std::fabs(st.yaw[2] - 2 * st.yaw[1] + st.yaw[0]);
+    st.camSum += c, st.ancSum += a, st.yawSum += y, ++st.count;
+    st.camMax = (std::max)(st.camMax, c), st.ancMax = (std::max)(st.ancMax, a), st.yawMax = (std::max)(st.yawMax, y);
+    const DWORD t = time_scale::RealTicks();
+    if (e == 1 && t - g_shakeLog >= 10000) {
+        g_shakeLog = t;
+        for (int k = 0; k < 2; ++k) {
+            ShakeStat& s2 = g_shake[k];
+            if (s2.count)
+                LOG_I("tabletop: eye %d camera unevenness avg %.5f max %.5f | table anchor / game camera avg %.5f max %.5f | heading avg %.6f max %.6f (%d frames)",
+                      k, s2.camSum / s2.count, s2.camMax, s2.ancSum / s2.count, s2.ancMax, s2.yawSum / s2.count, s2.yawMax,
+                      s2.count);
+            s2.camSum = s2.ancSum = s2.yawSum = 0, s2.camMax = s2.ancMax = s2.yawMax = 0, s2.count = 0;
+        }
+    }
+}
+
 void OnPresent() {
     PollAdjustFile();
     const auto cfg = live_config::Get();
@@ -288,6 +337,7 @@ void OnPresent() {
             // facing its heading; the horizon stays level (head pitch only)
             table::EyeCamera(g_view, {game[12], game[13], game[14]}, table::YawOf(game),
                              static_cast<float>(cfg->GetFloat("play.world_scale")), g_headRef, p, axes);
+            NoteEyeShake(eye.eye, g_view, {game[12], game[13], game[14]}, table::YawOf(game));
             // play.outside_view_fade: the host darkens what the game camera
             // doesn't show (walls/rooms the game never built for its view)
             // play.return_to_area: head moved too far from where you recentred
@@ -341,6 +391,7 @@ void OnPresent() {
             table::RoomTable room = g_room;
             room.center.y += adj.heightM;
             table::EyeCamera(g_view, g_anchor, g_tableYaw + turn, scale, room, p, axes);
+            NoteEyeShake(eye.eye, g_view, g_anchor, g_tableYaw + turn);
         }
         g_lensValid = table::LensFromFov(eye.fov[0], eye.fov[1], eye.fov[2], eye.fov[3], g_lensFov, g_lensHw);
     } else if (g_active && gameView && haveGame) {
