@@ -60,6 +60,7 @@ bool g_osdAsked = false;
 float g_osdU = 0.5f, g_osdV = 0.4f;
 bool g_gameViewNow = false;
 std::atomic<int> g_frameEye{-1};  // FrameEye()
+std::atomic<unsigned> g_viewGen{0}, g_lastReplaceGen{0};  // BUG-019 diagnostic
 
 
 view_align::State g_align;
@@ -345,6 +346,7 @@ void OnPresent() {
     g_lensValid = false;
     bool fadeSet = false;
     g_frameEye.store(g_active && eye.valid && eye.stereo ? eye.eye : -1);
+    g_viewGen.fetch_add(1);
     if (g_active && eye.valid && eye.stereo) {
         // vr.debug_same_eyes: both eyes from the head centre (no 3D) - diagnostic only
         const float* ep = live_config::Get()->GetBool("vr.debug_same_eyes") ? eye.headPos : eye.pos;
@@ -431,6 +433,8 @@ void OnPresent() {
 }
 
 int FrameEye() { return g_frameEye.load(); }
+unsigned ViewGeneration() { return g_viewGen.load(); }
+unsigned LastReplaceGeneration() { return g_lastReplaceGen.load(); }
 
 bool Active() {
     AcquireSRWLockShared(&g_lock);
@@ -445,6 +449,7 @@ void Replace(const float* gameCam, const float* frameMain, float* out) {
         return;
     }
     AcquireSRWLockShared(&g_lock);
+    g_lastReplaceGen.store(g_viewGen.load());
     if (memcmp(gameCam, frameMain, 16 * sizeof(float)) == 0) {
         memcpy(out, g_view, 16 * sizeof(float));
     } else {

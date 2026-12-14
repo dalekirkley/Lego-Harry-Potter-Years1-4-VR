@@ -14,7 +14,9 @@
 // HUD 3D cameras (portraits, hearts) are left alone.
 namespace lhpvr::tabletop {
 
-int FrameEye();  // eye (0 left, 1 right) the game is drawing now; -1 flat / not in the headset view
+int FrameEye();
+unsigned ViewGeneration();  // BUG-019: +1 each time the eye camera for the next frame is set
+unsigned LastReplaceGeneration();  // generation the last Replace() used  // eye (0 left, 1 right) the game is drawing now; -1 flat / not in the headset view
 void OnPresent();  // once per frame, after xr_bridge::OnPresent: update table, build next view
 
 bool Active();     // override cameras this frame?

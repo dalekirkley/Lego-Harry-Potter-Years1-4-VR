@@ -161,6 +161,10 @@ float g_mainThisFrame[16], g_mainLast[16];
 // BUG-019 diagnostic: per eye, headset frames in which the game's main camera
 // was never rebuilt through our hook (the GPU would then draw with an old view)
 std::atomic<unsigned> g_mainReplaced{0};
+std::atomic<unsigned> g_wrongGen{0}, g_otherThread{0};
+unsigned g_frameGen = 0;          // eye-camera generation this frame should use
+DWORD g_presentThread = 0;
+unsigned g_eyeWrongGen[2] = {}, g_eyeOtherThread[2] = {};
 unsigned g_eyeFrames[2] = {}, g_eyeNoMain[2] = {}, g_eyeNoCalls[2] = {}, g_eyeMultiMain[2] = {};
 bool g_haveMainThisFrame = false, g_haveMainLast = false;
 const float* g_firstSane = nullptr;
@@ -489,7 +493,12 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
         float replaced[16];
         tabletop::Replace(cameraWorld, g_mainThisFrame, replaced);
         g_real(outView, replaced);
-        if (cameraWorld == g_mainPtr) ++g_mainReplaced;  // BUG-019 diagnostic
+        if (cameraWorld == g_mainPtr) {  // BUG-019 diagnostic
+            ++g_mainReplaced;
+            const unsigned gen = tabletop::LastReplaceGeneration();
+            if (gen != g_frameGen) g_wrongGen.fetch_add(1);
+            if (GetCurrentThreadId() != g_presentThread) g_otherThread.fetch_add(1);
+        }
         if (cameraWorld == g_mainPtr && tabletop::FrameEye() >= 0) {
             g_snapPending = true;
             g_snapEye = tabletop::FrameEye();
@@ -688,7 +697,10 @@ void OnPresent() {
     {
         const unsigned mains = g_mainReplaced.exchange(0);
         const int e = tabletop::FrameEye();  // the frame just finished (tabletop moves on after us)
+        const unsigned wrong = g_wrongGen.exchange(0), other = g_otherThread.exchange(0);
         if (e == 0 || e == 1) {
+            if (wrong) ++g_eyeWrongGen[e];
+            if (other) ++g_eyeOtherThread[e];
             ++g_eyeFrames[e];
             if (mains == 0) ++g_eyeNoMain[e];
             if (g_calls.load() == 0) ++g_eyeNoCalls[e];
@@ -702,10 +714,16 @@ void OnPresent() {
                 LOG_I("camera_hook: headset frames without the main camera rebuilt: left %u of %u (no BuildView at all %u, main twice+ %u), right %u of %u (%u, %u)",
                       g_eyeNoMain[0], g_eyeFrames[0], g_eyeNoCalls[0], g_eyeMultiMain[0], g_eyeNoMain[1], g_eyeFrames[1],
                       g_eyeNoCalls[1], g_eyeMultiMain[1]);
-            for (int k = 0; k < 2; ++k) g_eyeFrames[k] = g_eyeNoMain[k] = g_eyeNoCalls[k] = g_eyeMultiMain[k] = 0;
+            if (g_eyeFrames[0] + g_eyeFrames[1])
+                LOG_I("camera_hook: headset frames drawn with another frame's eye camera: left %u, right %u; main camera built off the drawing thread: left %u, right %u",
+                      g_eyeWrongGen[0], g_eyeWrongGen[1], g_eyeOtherThread[0], g_eyeOtherThread[1]);
+            for (int k = 0; k < 2; ++k)
+                g_eyeFrames[k] = g_eyeNoMain[k] = g_eyeNoCalls[k] = g_eyeMultiMain[k] = g_eyeWrongGen[k] = g_eyeOtherThread[k] = 0;
         }
     }
     g_callsLast = g_calls.exchange(0);
+    g_presentThread = GetCurrentThreadId();
+    g_frameGen = tabletop::ViewGeneration() + 1;  // tabletop::OnPresent (right after us) sets the next frame's camera
     g_camCountLast = g_camCount.exchange(0);
     // Debug: log each time the per-frame camera pattern settles on a new value
     // (used to tell gameplay, cutscenes and menus apart).
