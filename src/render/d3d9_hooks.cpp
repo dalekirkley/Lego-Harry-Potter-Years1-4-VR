@@ -25,6 +25,7 @@
 #include "input/cutscene_ff.h"
 #include "input/xinput_hook.h"
 #include "render/camera_hook.h"
+#include "ui/vr_options.h"
 #include "render/vignette.h"
 #include "render/osd.h"
 #include "diagnostics/hitch_probe.h"
@@ -450,6 +451,7 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
                  reinterpret_cast<void**>(&g_realTestCoop), "IDirect3DDevice9::TestCooperativeLevel");
         g_deviceHooked = ok ? 1 : 0;
         lhpvr::camera_hook::Install();
+        lhpvr::vr_options::Install();
         lhpvr::portraits::Install();
         lhpvr::collision_guard::Install();
         lhpvr::motion_blur::Install(*out);

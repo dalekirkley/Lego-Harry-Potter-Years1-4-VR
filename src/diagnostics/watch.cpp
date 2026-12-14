@@ -106,7 +106,9 @@ void ApplyToThreads(bool arm, DWORD skipThread) {
                         *regs[i] = static_cast<DWORD>(g_addrs[i]);
                         if (!g_addrs[i]) continue;
                         dr7 |= 1u << (i * 2);              // local enable
-                        dr7 |= 0x1u << (16 + i * 4);       // R/W = 01: break on data writes
+                        // R/W = 01: data writes; 11: reads or writes (label starts with "rw")
+                        const bool rw = g_labels[i] && g_labels[i][0] == 'r' && g_labels[i][1] == 'w';
+                        dr7 |= (rw ? 0x3u : 0x1u) << (16 + i * 4);
                         dr7 |= 0x3u << (18 + i * 4);       // LEN = 11: 4 bytes
                     }
                 } else {

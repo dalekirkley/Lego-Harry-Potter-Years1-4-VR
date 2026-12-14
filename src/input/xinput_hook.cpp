@@ -1,3 +1,4 @@
+#include "ui/vr_options.h"
 #include "input/xinput_hook.h"
 
 #include "diagnostics/frame_grab.h"
@@ -290,6 +291,7 @@ DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
         g_buttons = 0;
         return r;
     }
+    vr_options::FilterPad(pad);  // the VR Options rows take left/right and B
     WatchRecenterCombo(pad);
     RotateMoveStick(pad);  // after merging, so every source walks "away from you"
     g_buttons = pad.wButtons;

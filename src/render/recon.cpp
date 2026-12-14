@@ -410,7 +410,7 @@ void OnPresent() {
         if (nExact) {
             const char* labs[4] = {exactLabels[0], exactLabels[1], exactLabels[2], exactLabels[3]};
             DeleteFileW(watchTrigger.c_str());
-            watch::Arm(exact, labs, 3);
+            watch::Arm(exact, labs, 300);  // ~2 s: time to open a menu after arming
             return;
         }
         DeleteFileW(watchTrigger.c_str());
