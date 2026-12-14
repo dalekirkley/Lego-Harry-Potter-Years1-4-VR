@@ -59,6 +59,7 @@ DWORD g_osdSince = 0;  // when the readout was last asked for
 bool g_osdAsked = false;
 float g_osdU = 0.5f, g_osdV = 0.4f;
 bool g_gameViewNow = false;
+std::atomic<int> g_frameEye{-1};  // FrameEye()
 
 
 view_align::State g_align;
@@ -277,6 +278,7 @@ void OnPresent() {
     g_active = active;
     g_lensValid = false;
     bool fadeSet = false;
+    g_frameEye.store(g_active && eye.valid && eye.stereo ? eye.eye : -1);
     if (g_active && eye.valid && eye.stereo) {
         // vr.debug_same_eyes: both eyes from the head centre (no 3D) - diagnostic only
         const float* ep = live_config::Get()->GetBool("vr.debug_same_eyes") ? eye.headPos : eye.pos;
@@ -359,6 +361,8 @@ void OnPresent() {
     if (haveGame) g_gameYaw = table::YawOf(game);
     ReleaseSRWLockExclusive(&g_lock);
 }
+
+int FrameEye() { return g_frameEye.load(); }
 
 bool Active() {
     AcquireSRWLockShared(&g_lock);

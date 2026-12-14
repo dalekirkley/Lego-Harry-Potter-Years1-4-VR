@@ -1,25 +1,21 @@
 # Developer test (BUG-015): from the Load Game screen with Slot 1 highlighted
 # (tools\repro_bug010.ps1 -Stage slot, check its screenshot first), load Slot 1
-# and replay the user's route to their portrait room (docs\portrait_route.txt).
+# and go through the Continue Story door next to the start spot into the
+# portrait room (the user's shortcut: the door is right there).
 $g = 'E:\SteamLibrary\steamapps\common\LEGO Harry Potter'
 $log = "$g\lhpvr.log"; $press = "$g\lhpvr_press"
-$route = Get-Content "$PSScriptRoot\..\docs\portrait_route.txt" | Where-Object { $_ -match '^part' }
-$p1 = ($route[0] -replace '^part1: ', ''); $p2 = ($route[1] -replace '^part2: ', '')
 function Count-Lines([string]$pat) { (Select-String $log -Pattern $pat).Count }
 function Wait-Lines([string]$pat, [int]$before, [int]$sec) {
     for ($t = 0; $t -lt $sec; $t++) { if ((Count-Lines $pat) -gt $before) { return $true }; Start-Sleep 1 }; $false }
-# The game reads (and deletes) lhpvr_press at once, then plays it; callers wait out the playback themselves.
-function Send([string]$s) { while (Test-Path $press) { Start-Sleep -Milliseconds 100 }; Set-Content $press -Encoding ascii -Value $s }
-function Length-Of([string]$s) { ([regex]::Matches($s, ':(\d+)') | ForEach-Object { [int]$_.Groups[1].Value } | Measure-Object -Sum).Sum + 150 * ([regex]::Matches($s, ' ').Count) * [int](-not $s.StartsWith('nogap')) }
+# The game reads (and deletes) lhpvr_press at once, then plays it.
+function Send([string]$s, [int]$ms) { Set-Content $press -Encoding ascii -Value $s; Start-Sleep -Milliseconds $ms }
 $n = Count-Lines 'the player has control'
-Send 'a'; Start-Sleep 3; Send 'a'; Start-Sleep 28; Send 'a'
+Send 'a' 3000; Send 'a' 28000; Send 'a' 1000
 if (-not (Wait-Lines 'the player has control' $n 40)) { 'did not get control after loading'; exit 1 }
-$n = Count-Lines 'cutscene over - back to play|the player has control'
-Send $p1
-Start-Sleep -Milliseconds ((Length-Of $p1) + 4000)
-Send $p2
-Start-Sleep -Milliseconds ((Length-Of $p2) + 3000)
-Send 'a'
-Start-Sleep 40
-$last = (Select-String $log -Pattern 'the player has control|the game has control' | Select-Object -Last 1).Line
-if ($last -match 'player has control') { 'in the portrait room' } else { 'no control after Continue Story'; exit 1 }
+Start-Sleep 3
+# The progress panel at the start spot takes a few tries to give way:
+# B closes it, walking up goes into the Continue Story door (-> its menu).
+for ($i = 0; $i -lt 3; $i++) { Send 'b' 2000; Send 'lup:1500' 3500 }
+$n = Count-Lines 'the player has control'
+Send 'a' 1000          # Continue Story
+if (Wait-Lines 'the player has control' $n 60) { Start-Sleep 4; 'in the portrait room' } else { 'no control after Continue Story'; exit 1 }

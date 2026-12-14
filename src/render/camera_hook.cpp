@@ -191,6 +191,7 @@ void NoteNaN(const char* what, float a, float b) {
 // calls BuildView. Identity for the normal views; the moving portraits set it
 // so their little set lands on the canvas's rectangle on screen (BUG-015).
 float* const kScreenRect = reinterpret_cast<float*>(0x010535A0);
+unsigned g_presents = 0;  // frames so far (OnPresent)
 
 bool IsIdentity(const float* m) {
     for (int i = 0; i < 16; ++i)
@@ -202,7 +203,7 @@ bool IsIdentity(const float* m) {
 // addresses on the stack (who asked for it), a few times per session.
 void NoteScreenRect(const float* cameraWorld) {
     static int logged = 0;
-    if (logged >= 12) return;
+    static unsigned seen = 0;
     float r[16];
     __try {
         memcpy(r, kScreenRect, sizeof(r));
@@ -210,7 +211,11 @@ void NoteScreenRect(const float* cameraWorld) {
         return;
     }
     if (IsIdentity(r)) return;
+    if (logged >= 12 && (++seen % 400) != 0) return;  // first 12, then every 400th
     ++logged;
+    const float* args = reinterpret_cast<const float*>(0x00E3738C);  // last rectangle-builder arguments
+    LOG_I("camera_hook: screen rect args %.4f %.4f %.4f %.4f | %.4f %.4f %.4f %.4f (eye %d, frame %u)", args[0], args[1],
+          args[2], args[3], args[4], args[5], args[6], args[7], tabletop::FrameEye(), g_presents);
     char trail[256] = "";
     int n = 0, len = 0;
     const DWORD* sp = reinterpret_cast<const DWORD*>(_AddressOfReturnAddress());
@@ -226,8 +231,140 @@ void NoteScreenRect(const float* cameraWorld) {
           r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15], trail);
 }
 
+// render.portraits_eye_window (BUG-015). A moving portrait is a window into
+// a little set: before drawing it the game copies "the camera set last"
+// (SetCamera's copy at 0x010D4580) and its measuring function (0x7B4CF0)
+// builds the portrait's camera and screen rectangle from that viewer. In the
+// flat game that is the view you see; with alternate-eye frames it is some
+// other camera, so the canvas showed the wrong part of the set (and it moved
+// with your head). Here we keep each eye's own camera record (taken right
+// after SetCamera copies it, with the eye's world matrix put in) and hand that
+// to the measuring function on that eye's frames.
+constexpr uintptr_t kMeasureRva = 0x007B4CF0 - 0x00400000;
+const unsigned char kMeasureSig[] = {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0, 0x81, 0xEC, 0x38, 0x01, 0x00, 0x00};
+const unsigned char* const kSetCameraCopy = reinterpret_cast<const unsigned char*>(0x010D4580);
+constexpr size_t kCamRecBytes = 0xE4 * 4;  // SetCamera copies 0xE4 dwords
+using Measure_t = int(__fastcall*)(void* self, void* edx, void* viewer, void* portraitCam);
+Measure_t g_realMeasure = nullptr;
+alignas(16) unsigned char g_eyeRec[2][kCamRecBytes];
+bool g_eyeRecValid[2] = {false, false};
+unsigned g_eyeRecFrame[2] = {0, 0};  // frame number the copy was taken in (only fresh ones are used)
+bool g_snapPending = false;  // main camera was just built: take SetCamera's copy at the next call
+int g_snapEye = -1;
+float g_snapGameWorld[16];  // the main camera's own world matrix (to recognise SetCamera's copy)
+float g_snapEyeWorld[16];   // the eye's world matrix to put into our copy
+unsigned g_measureSwaps = 0, g_measureKept = 0;
+
+void TakeEyeSnapshot() {
+    if (!g_snapPending) return;
+    g_snapPending = false;
+    if (g_snapEye < 0 || g_snapEye > 1) return;
+    __try {
+        if (memcmp(kSetCameraCopy, g_snapGameWorld, sizeof(g_snapGameWorld)) != 0) return;  // not via SetCamera
+        memcpy(g_eyeRec[g_snapEye], kSetCameraCopy, kCamRecBytes);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return;
+    }
+    memcpy(g_eyeRec[g_snapEye], g_snapEyeWorld, sizeof(g_snapEyeWorld));
+    g_eyeRecValid[g_snapEye] = true;
+    g_eyeRecFrame[g_snapEye] = g_presents;
+}
+
+int __fastcall HookMeasure(void* self, void* edx, void* viewer, void* portraitCam) {
+    const int eye = tabletop::FrameEye();
+    if (eye >= 0 && eye <= 1 && g_eyeRecValid[eye] && g_presents - g_eyeRecFrame[eye] <= 4 && live_config::Get()->GetBool("render.portraits_eye_window")) {
+        static int logged = 0;
+        if (logged++ < 4) {
+            const float* v = reinterpret_cast<const float*>(viewer);
+            const float* e = reinterpret_cast<const float*>(g_eyeRec[eye]);
+            LOG_I("camera_hook: portrait window seen from eye %d at %.2f %.2f %.2f (the game had %.2f %.2f %.2f) (render.portraits_eye_window)",
+                  eye, e[12], e[13], e[14], v[12], v[13], v[14]);
+        }
+        ++g_measureSwaps;
+        alignas(16) unsigned char rec[kCamRecBytes];
+        memcpy(rec, g_eyeRec[eye], sizeof(rec));
+        return g_realMeasure(self, edx, rec, portraitCam);
+    }
+    ++g_measureKept;
+    return g_realMeasure(self, edx, viewer, portraitCam);
+}
+
+// render.portraits_eye_window, part 2: portraits drawn through the engine's
+// render-pass callback (0x7B5730 -> 0x7B5330) get their screen rectangle from
+// the engine before the callback runs. That rectangle is measured on the
+// previous frame - with alternate-eye frames, the OTHER eye. So for each
+// portrait we hand the game the rectangle it gave us one frame earlier, which
+// was measured from this same eye (one headset frame old).
+struct RectDelay {
+    float key[3];
+    float last[16];   // what the game gave last time
+    float use[16];    // what we used this frame
+    unsigned frame = ~0u;
+    bool used = false;
+};
+RectDelay g_rectDelay[8];
+unsigned g_rectDelayed = 0;
+
+bool ReadScreenRect(float* r) {
+    __try {
+        memcpy(r, kScreenRect, 16 * sizeof(float));
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+void WriteIdentityRect() {
+    __try {
+        for (int i = 0; i < 16; ++i) kScreenRect[i] = (i % 5) == 0 ? 1.f : 0.f;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
+
+void DelayScreenRect(const float* cameraWorld) {
+    if (tabletop::FrameEye() < 0) return;
+    const int mode = static_cast<int>(live_config::Get()->GetFloat("dev.portrait_rect_mode"));  // BUG-015 test: 1 = full screen
+    if (mode == 1) {
+        float r0[16];
+        if (ReadScreenRect(r0) && !IsIdentity(r0)) WriteIdentityRect();
+        return;
+    }
+    if (!live_config::Get()->GetBool("render.portraits_eye_window")) return;
+    float r[16];
+    if (!ReadScreenRect(r) || IsIdentity(r)) return;
+    RectDelay* e = nullptr;
+    RectDelay* oldest = &g_rectDelay[0];
+    for (auto& d : g_rectDelay) {
+        if (d.frame != ~0u && std::fabs(d.key[0] - cameraWorld[12]) < 1e-3f && std::fabs(d.key[1] - cameraWorld[13]) < 1e-3f &&
+            std::fabs(d.key[2] - cameraWorld[14]) < 1e-3f) {
+            e = &d;
+            break;
+        }
+        if (d.frame == ~0u || d.frame < oldest->frame) oldest = &d;
+    }
+    if (!e) {
+        e = oldest;
+        e->frame = ~0u;
+        for (int i = 0; i < 3; ++i) e->key[i] = cameraWorld[12 + i];
+    }
+    if (e->frame == g_presents) {  // drawn again this frame: same choice as before
+        if (e->used) memcpy(kScreenRect, e->use, sizeof(r));
+        return;
+    }
+    e->used = e->frame == g_presents - 1;
+    if (e->used) {
+        memcpy(e->use, e->last, sizeof(r));
+        memcpy(kScreenRect, e->use, sizeof(r));
+        ++g_rectDelayed;
+    }
+    memcpy(e->last, r, sizeof(r));
+    e->frame = g_presents;
+}
+
 void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
+    TakeEyeSnapshot();
     NoteScreenRect(cameraWorld);
+    DelayScreenRect(cameraWorld);
     ++g_calls;
     NoteCamera(cameraWorld);
     if (g_dumpActive) RecordDump(outView, cameraWorld);
@@ -348,6 +485,12 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
         float replaced[16];
         tabletop::Replace(cameraWorld, g_mainThisFrame, replaced);
         g_real(outView, replaced);
+        if (cameraWorld == g_mainPtr && tabletop::FrameEye() >= 0) {
+            g_snapPending = true;
+            g_snapEye = tabletop::FrameEye();
+            memcpy(g_snapGameWorld, cameraWorld, sizeof(g_snapGameWorld));
+            memcpy(g_snapEyeWorld, replaced, sizeof(g_snapEyeWorld));
+        }
     } else {
         g_real(outView, useWorld);
     }
@@ -392,6 +535,15 @@ bool Install() {
     }
     g_installed = true;
     LOG_I("camera_hook: BuildView hooked at %p", target);
+    auto* measure = reinterpret_cast<unsigned char*>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + kMeasureRva);
+    if (IsBadReadPtr(measure, sizeof(kMeasureSig)) || memcmp(measure, kMeasureSig, sizeof(kMeasureSig)) != 0) {
+        LOG_E("camera_hook: portrait measuring code not as expected at %p - render.portraits_eye_window unavailable", measure);
+    } else if (MH_CreateHook(measure, reinterpret_cast<void*>(&HookMeasure), reinterpret_cast<void**>(&g_realMeasure)) != MH_OK ||
+               MH_EnableHook(measure) != MH_OK) {
+        LOG_E("camera_hook: portrait measuring hook failed - render.portraits_eye_window unavailable");
+    } else {
+        LOG_I("camera_hook: portrait measuring code hooked at %p (render.portraits_eye_window)", measure);
+    }
     return true;
 }
 
@@ -464,6 +616,18 @@ void PollDumpTrigger() {
 }
 
 void OnPresent() {
+    TakeEyeSnapshot();  // the main camera may have been the frame's last
+    ++g_presents;
+    if (g_presents % 3600 == 0 && (g_measureSwaps || g_measureKept)) {
+        LOG_I("camera_hook: portraits measured from the eye's own camera %u times, from the game's %u times (last minute)",
+              g_measureSwaps, g_measureKept);
+        g_measureSwaps = g_measureKept = 0;
+    }
+    if (g_presents % 3600 == 0 && g_rectDelayed) {
+        LOG_I("camera_hook: %u portrait rectangles taken from the same eye's previous frame (last minute) (render.portraits_eye_window)",
+              g_rectDelayed);
+        g_rectDelayed = 0;
+    }
     ProbeHistory();
     // dump state machine: armed -> active for one full frame -> flushed
     if (g_dumpActive) {
