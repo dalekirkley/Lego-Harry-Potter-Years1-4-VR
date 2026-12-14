@@ -16,3 +16,4 @@ Setup: nothing to change. If you feel warm, sweaty or dizzy, stop and take an ho
 12. Do Options and Quit Game in the pause menu still do what they did before? (Back out of Quit Game with B.)
 
 Results:
+- 2026-12-14: all 12 items passed (user: "menus worked as expected").
