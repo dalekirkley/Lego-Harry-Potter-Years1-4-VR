@@ -158,6 +158,10 @@ void ProbeHistory() {
     LOG_I("%s", line);
 }
 float g_mainThisFrame[16], g_mainLast[16];
+// BUG-019 diagnostic: per eye, headset frames in which the game's main camera
+// was never rebuilt through our hook (the GPU would then draw with an old view)
+std::atomic<unsigned> g_mainReplaced{0};
+unsigned g_eyeFrames[2] = {}, g_eyeNoMain[2] = {}, g_eyeNoCalls[2] = {}, g_eyeMultiMain[2] = {};
 bool g_haveMainThisFrame = false, g_haveMainLast = false;
 const float* g_firstSane = nullptr;
 bool g_traceDue = false;
@@ -485,6 +489,7 @@ void __cdecl HookBuildView(float* outView, const float* cameraWorld) {
         float replaced[16];
         tabletop::Replace(cameraWorld, g_mainThisFrame, replaced);
         g_real(outView, replaced);
+        if (cameraWorld == g_mainPtr) ++g_mainReplaced;  // BUG-019 diagnostic
         if (cameraWorld == g_mainPtr && tabletop::FrameEye() >= 0) {
             g_snapPending = true;
             g_snapEye = tabletop::FrameEye();
@@ -679,6 +684,26 @@ void OnPresent() {
         g_traceDue = traceLeft-- > 0;
         if (traceLeft <= 0) g_snapTraceOn = false;
         ReleaseSRWLockExclusive(&g_mainLock);
+    }
+    {
+        const unsigned mains = g_mainReplaced.exchange(0);
+        const int e = tabletop::FrameEye();  // the frame just finished (tabletop moves on after us)
+        if (e == 0 || e == 1) {
+            ++g_eyeFrames[e];
+            if (mains == 0) ++g_eyeNoMain[e];
+            if (g_calls.load() == 0) ++g_eyeNoCalls[e];
+            if (mains > 1) ++g_eyeMultiMain[e];
+        }
+        static DWORD last = GetTickCount();
+        const DWORD now = GetTickCount();
+        if (now - last >= 10000) {
+            last = now;
+            if (g_eyeFrames[0] + g_eyeFrames[1])
+                LOG_I("camera_hook: headset frames without the main camera rebuilt: left %u of %u (no BuildView at all %u, main twice+ %u), right %u of %u (%u, %u)",
+                      g_eyeNoMain[0], g_eyeFrames[0], g_eyeNoCalls[0], g_eyeMultiMain[0], g_eyeNoMain[1], g_eyeFrames[1],
+                      g_eyeNoCalls[1], g_eyeMultiMain[1]);
+            for (int k = 0; k < 2; ++k) g_eyeFrames[k] = g_eyeNoMain[k] = g_eyeNoCalls[k] = g_eyeMultiMain[k] = 0;
+        }
     }
     g_callsLast = g_calls.exchange(0);
     g_camCountLast = g_camCount.exchange(0);
