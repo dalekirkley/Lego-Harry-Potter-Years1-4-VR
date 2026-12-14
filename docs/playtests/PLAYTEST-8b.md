@@ -23,3 +23,6 @@
 | 8 | Quit the game | Quits normally | |
 
 Then tell me "done", with anything that still stutters and roughly where. I'll read the log myself.
+
+## Results (2026-12-13)
+User: "All stuttering, including cutscenes, is gone. Great job!" All items passed.

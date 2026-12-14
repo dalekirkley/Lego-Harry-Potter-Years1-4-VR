@@ -84,7 +84,7 @@ Actual: "far too extreme and cuts off required visual info".
 Fix: the cutaway (render.occlusion_fade, render.cutaway_height) is removed from the mod entirely (D-016). Harry behind walls/roofs goes back to the D-008 ladder (per-wall fade or outline) only if playtests ask.
 
 ### BUG-008 — Stutter / uneven frame pacing in the headset
-Severity: sev-2 (comfort)  Stage: 4  Status: fixed in the test game (2026-12-13, `perf.no_loading_cap` + `render.texture_staging`), awaiting PLAYTEST-8b; shader part fixed earlier  Reported: 2026-12-12 (user, during PLAYTEST-4)
+Severity: sev-2 (comfort)  Stage: 4  Status: fixed - confirmed by the user in PLAYTEST-8b (2026-12-13, `perf.no_loading_cap` + `render.texture_staging`); shader part fixed earlier  Reported: 2026-12-12 (user, during PLAYTEST-4)
 Evidence:
 - Shader compiles (new stutter probe, `diagnostics.hitch_probe`): the game compiles each new material's shaders from generated HLSL with d3dx9_41 on its render thread, 12 ms typical, up to 45 ms, in bursts of up to 18 (one 312 ms freeze). With an empty cache, reaching the Leaky Cauldron costs 680 compiles / 9.2 s. Results go to the game's CachedShaders folder, so each shader stalls only once per PC; the user's 12:00 headset session compiled nothing new.
 - Same session, host log: 300-frame windows with 3–27% of headset frames reused (game_fps 51–72): the stereo pipeline's lack of headroom (BUG-001), not shaders. The game-side log of that session was overwritten (now archived, see fix).
