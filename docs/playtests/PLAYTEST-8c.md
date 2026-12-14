@@ -26,3 +26,6 @@
 | 13 | Quit the game | Quits normally | |
 
 Then tell me "done", with the answers to items 6, 7 and 12. I'll read the logs myself.
+
+## Results (2026-12-14, partial)
+User: "seems good". Log (07:33–07:43): headset session, the headset program found the HUD picture and showed the panel (1.3 m wide, 1.4 m away), no errors, 0 missed headset frames. No snapshot taken (item 11). Still open: item 6 (size/distance), item 7 (hearts and faces), item 12.
