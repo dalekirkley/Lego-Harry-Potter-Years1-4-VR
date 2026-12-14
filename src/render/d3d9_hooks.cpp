@@ -35,6 +35,7 @@
 #include "render/shader_pairs.h"
 #include "render/motion_blur.h"
 #include "render/recon.h"
+#include "render/portraits.h"
 #include "render/tabletop.h"
 #include "core/game_settings.h"
 
@@ -398,8 +399,10 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
                  reinterpret_cast<void**>(&g_realTestCoop), "IDirect3DDevice9::TestCooperativeLevel");
         g_deviceHooked = ok ? 1 : 0;
         lhpvr::camera_hook::Install();
+        lhpvr::portraits::Install();
         lhpvr::collision_guard::Install();
         lhpvr::motion_blur::Install(*out);
+        lhpvr::portraits::InstallDeviceHooks(*out);
         lhpvr::xinput_hook::Install();
         lhpvr::time_scale::Install();
         lhpvr::xr_bridge::OnDeviceCreated(*out);

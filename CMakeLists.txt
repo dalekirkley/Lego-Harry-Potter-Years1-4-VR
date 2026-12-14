@@ -66,6 +66,7 @@ add_library(lhpvr_d3d9 SHARED
   src/diagnostics/frame_grab.cpp
   src/render/d3d9_hooks.cpp
   src/render/recon.cpp
+  src/render/portraits.cpp
   src/render/motion_blur.cpp
   src/render/vignette.cpp
   src/render/osd.cpp

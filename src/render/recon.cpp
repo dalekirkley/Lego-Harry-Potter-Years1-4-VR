@@ -44,6 +44,7 @@ SetVertexShader_t g_realSetVS = nullptr;
 struct ShaderInfo {
     int id = 0;
     std::vector<ShaderConstant> constants;
+    std::vector<uint32_t> code;  // bytecode, written out for shaders used in a dump
 };
 
 // Camera-related uniform names (from the game's VertexShaderSemantics table).
@@ -182,12 +183,52 @@ HRESULT STDMETHODCALLTYPE HookClear(IDirect3DDevice9* d, DWORD n, const D3DRECT*
     return g_realClear(d, n, r, flags, c, z, st);
 }
 
+// Textures and copies (BUG-015: which picture the portrait canvas reads).
+constexpr int kSetTexture = 65, kSetPixelShader = 107;
+using SetTexture_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, DWORD, IDirect3DBaseTexture9*);
+using SetPS_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DDevice9*, IDirect3DPixelShader9*);
+SetTexture_t g_realSetTexture = nullptr;
+SetPS_t g_realSetPS = nullptr;
+
+}  // namespace
+
+void NoteStretch(IDirect3DSurface9* src, const RECT* sr, IDirect3DSurface9* dst, const RECT* dr, int f) {
+    if (g_dumping && g_dump) {
+        fprintf(g_dump, "  STRETCH %p -> %p", static_cast<void*>(src), static_cast<void*>(dst));
+        if (sr) fprintf(g_dump, " src (%ld %ld %ld %ld)", sr->left, sr->top, sr->right, sr->bottom);
+        if (dr) fprintf(g_dump, " dst (%ld %ld %ld %ld)", dr->left, dr->top, dr->right, dr->bottom);
+        fprintf(g_dump, " filter %d\n", f);
+    }
+}
+
+namespace {
+
+HRESULT STDMETHODCALLTYPE HookSetTexture(IDirect3DDevice9* d, DWORD stage, IDirect3DBaseTexture9* t) {
+    if (g_dumping && g_dump && t && t->GetType() == D3DRTYPE_TEXTURE) {
+        IDirect3DSurface9* surf = nullptr;
+        D3DSURFACE_DESC desc{};
+        if (SUCCEEDED(static_cast<IDirect3DTexture9*>(t)->GetSurfaceLevel(0, &surf)) && surf) {
+            surf->GetDesc(&desc);
+            if (desc.Usage & D3DUSAGE_RENDERTARGET)
+                fprintf(g_dump, "  tex s%lu = %p (surface %p %ux%u)\n", stage, static_cast<void*>(t), static_cast<void*>(surf),
+                        desc.Width, desc.Height);
+            surf->Release();
+        }
+    }
+    return g_realSetTexture(d, stage, t);
+}
+HRESULT STDMETHODCALLTYPE HookSetPS(IDirect3DDevice9* d, IDirect3DPixelShader9* ps) {
+    if (g_dumping && g_dump) fprintf(g_dump, "  PS = %p\n", static_cast<void*>(ps));
+    return g_realSetPS(d, ps);
+}
+
 HRESULT STDMETHODCALLTYPE HookCreateVS(IDirect3DDevice9* d, const DWORD* code, IDirect3DVertexShader9** out) {
     const HRESULT hr = g_realCreateVS(d, code, out);
     if (SUCCEEDED(hr) && out && *out && code) {
         const size_t size = ShaderBytecodeSize(reinterpret_cast<const uint32_t*>(code), 1 << 20);
         ShaderInfo info;
         info.constants = ParseShaderConstantTable(reinterpret_cast<const uint32_t*>(code), size);
+        info.code.assign(reinterpret_cast<const uint32_t*>(code), reinterpret_cast<const uint32_t*>(code) + size / 4);
         std::string cams;
         for (const auto& c : info.constants)
             if (IsCameraName(c.name)) cams += c.name + "=c" + std::to_string(c.registerIndex) + " ";
@@ -291,6 +332,11 @@ void FinishDump() {
         fprintf(g_dump, "\nShader constant tables (camera names only):\n");
         for (const auto& [vs, info] : g_shaders) {
             if (!g_shadersUsedInDump.count(info.id)) continue;
+            if (FILE* b = _wfsopen((entry::ModDir() + L"\\lhpvr-logs\\vs_" + std::to_wstring(info.id) + L".bin").c_str(), L"wb",
+                                   _SH_DENYWR)) {
+                fwrite(info.code.data(), 4, info.code.size(), b);
+                fclose(b);
+            }
             fprintf(g_dump, "  VS %d:", info.id);
             for (const auto& c : info.constants)
                 if (IsCameraName(c.name)) fprintf(g_dump, " %s=c%u(x%u)", c.name.c_str(), c.registerIndex, c.registerCount);
@@ -323,6 +369,8 @@ void InstallDeviceHooks(IDirect3DDevice9* dev) {
     Hook(dev, kSetDepthStencilSurface, reinterpret_cast<void*>(&HookSetDS), reinterpret_cast<void**>(&g_realSetDS),
          "SetDepthStencilSurface");
     Hook(dev, kClear, reinterpret_cast<void*>(&HookClear), reinterpret_cast<void**>(&g_realClear), "Clear");
+    Hook(dev, kSetTexture, reinterpret_cast<void*>(&HookSetTexture), reinterpret_cast<void**>(&g_realSetTexture), "SetTexture");
+    Hook(dev, kSetPixelShader, reinterpret_cast<void*>(&HookSetPS), reinterpret_cast<void**>(&g_realSetPS), "SetPixelShader");
 }
 
 void OnPresent() {
