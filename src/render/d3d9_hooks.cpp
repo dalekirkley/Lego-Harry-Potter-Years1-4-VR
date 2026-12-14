@@ -30,6 +30,7 @@
 #include "diagnostics/hitch_probe.h"
 #include "diagnostics/ex_survey.h"
 #include "render/ex_pools.h"
+#include "render/hud_panel.h"
 #include "diagnostics/sleep_watch.h"
 #include "core/load_cap.h"
 #include "diagnostics/crash_log.h"
@@ -214,6 +215,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
         partMs[part++] = (q1.QuadPart - q0.QuadPart) * 1000.0 / qf.QuadPart;
         q0 = q1;
     };
+    lhpvr::hud_panel::OnPresentStart();  // the game's HUD drawing is over for this frame
     lhpvr::ex_pools::OnPresent();       // textures filled since the last frame (render.texture_staging)
     lap();
     lhpvr::vignette::OnPresent(dev);    // comfort vignette, before the shot and the eye copy
@@ -221,6 +223,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     lhpvr::frame_grab::OnPresent(dev);  // before the marker: the shot shows the game's own image
     lap();
     lhpvr::xr_bridge::OnPresent(dev);   // headset copy, also before the marker
+    lhpvr::hud_panel::OnPresent();      // hand the HUD picture of a published pair to the host
     lap();
     if (cfg->GetBool("features.stage0_marker")) DrawMarker(dev);
     if (g_reconInstalled) lhpvr::recon::OnPresent();
@@ -461,6 +464,7 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
             g_reconInstalled = true;
         }
         lhpvr::hitch_probe::Install(*out, g_reconInstalled);
+        lhpvr::hud_panel::Install(*out, g_deviceIsEx, g_reconInstalled);
         lhpvr::ex_survey::Install(*out);
         lhpvr::shader_pairs::Install();
         lhpvr::crash_log::Install();

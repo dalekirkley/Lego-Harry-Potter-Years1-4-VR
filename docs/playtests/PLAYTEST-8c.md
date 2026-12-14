@@ -1,0 +1,28 @@
+# PLAYTEST-8c — HUD on a panel that follows your gaze (Stage 8)
+
+**Time:** about 15 minutes. **Headset:** yes, seated. **Save:** Slot 1 (play normally, progress is fine).
+**What's being tested:** `hud.panel` (on by default). The on-screen info (studs counter, progress numbers, "Press F2 / any button to start" for player 2, text messages) used to be painted on each eye at the same spot, so it looked infinitely far away, stuck to your face and cut off at the lens edges. Now it is on a see-through panel about 1.4 m in front of you. Small head turns leave it still; look further away and it glides after you.
+
+**Already checked by Claude without you:** in the test game (fake headset, Slot 1, Leaky Cauldron) the HUD is gone from the eye pictures, the HUD picture is captured with its see-through background intact (studs 73,220, 2.8 %, 1/167, the five counters, the F2 prompt), switching `hud.panel` off brings the old HUD back at once, menus/title/load screen are unchanged, 118 unit checks pass. **Not checked:** the panel itself - only the real headset can show it.
+
+**Known, not done yet:** the hearts and character faces are tiny 3D models with their own cameras, not flat pictures, so they will probably still be stuck to your eyes (item 7 checks). The spell-target ring (BUG-018) is part of the 3D scene, not the HUD.
+
+> **Comfort — read this first.** Stop at the first sign of feeling **warm, sweaty, or dizzy**. Don't push through. Take the headset off and wait an hour. Any nausea is a top-priority bug.
+
+| # | Do this | You should see | Result |
+|---|---|---|---|
+| 1 | Start the game, load **Slot 1** | Menus and loading on the flat screen as before | |
+| 2 | When you get control in the Leaky Cauldron | Studs counter, progress numbers and the "Press F2" text on a panel in front of you, at a real distance (both eyes agree) | |
+| 3 | Turn your head a little left and right (less than about 20°) | The panel stays put | |
+| 4 | Look well to one side, then back | The panel glides after you smoothly, no jumps | |
+| 5 | Look down at the table, then up | The panel follows you down and up, without hiding the table | |
+| 6 | Read everything on it | Readable, not too big, not too small, not too close | |
+| 7 | Go into a level (Continue Story) and play a minute | Hearts and character faces: on the panel, or still stuck to your eyes? | |
+| 8 | Collect some studs | The counter changes on the panel | |
+| 9 | Watch one cutscene | Cutscene on the flat screen as before; the panel is gone during it | |
+| 10 | Pause the game (Menu button) | Pause menu on the flat screen as before | |
+| 11 | Hold X near something you can use magic on, press the snapshot button | (for BUG-018) a snapshot of the target ring | |
+| 12 | Any other moment where text or pictures look stuck to your face? | Tell me where | |
+| 13 | Quit the game | Quits normally | |
+
+Then tell me "done", with the answers to items 6, 7 and 12. I'll read the logs myself.

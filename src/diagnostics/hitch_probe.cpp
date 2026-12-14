@@ -4,6 +4,7 @@
 // created, and how long the mod's own per-frame work took. Answers "is the
 // stutter shader compilation, texture streaming, or us?" from the log alone.
 #include "diagnostics/hitch_probe.h"
+#include "render/hud_panel.h"
 
 #include <windows.h>
 #include <d3d9.h>
@@ -70,7 +71,9 @@ HRESULT STDMETHODCALLTYPE HookTex(IDirect3DDevice9* d, UINT w, UINT h, UINT lv, 
     return Timed(&Counts::textureMs, &Counts::textures, [&] { return g_realTex(d, w, h, lv, u, f, p, t, s); });
 }
 HRESULT STDMETHODCALLTYPE HookVS(IDirect3DDevice9* d, const DWORD* fn, IDirect3DVertexShader9** o) {
-    return Timed(&Counts::shaderMs, &Counts::shaders, [&] { return g_realVS(d, fn, o); });
+    const HRESULT hr = Timed(&Counts::shaderMs, &Counts::shaders, [&] { return g_realVS(d, fn, o); });
+    if (SUCCEEDED(hr) && o) hud_panel::NoteVertexShader(fn, *o);  // hud.panel needs every new vertex shader too
+    return hr;
 }
 HRESULT STDMETHODCALLTYPE HookPS(IDirect3DDevice9* d, const DWORD* fn, IDirect3DPixelShader9** o) {
     return Timed(&Counts::shaderMs, &Counts::shaders, [&] { return g_realPS(d, fn, o); });

@@ -74,6 +74,7 @@ add_library(lhpvr_d3d9 SHARED
   src/diagnostics/hitch_probe.cpp
   src/diagnostics/ex_survey.cpp
   src/render/ex_pools.cpp
+  src/render/hud_panel.cpp
   src/diagnostics/crash_log.cpp
   src/render/shader_pairs.cpp
   src/input/cutscene_ff.cpp

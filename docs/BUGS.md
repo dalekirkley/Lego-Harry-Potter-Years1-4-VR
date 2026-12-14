@@ -17,6 +17,7 @@ Verified:
 ### BUG-018 — Magic selection icon at the wrong depth
 Severity: sev-2  Stage: 4  Status: open, waiting for a snapshot (PLAYTEST-4o)  Reported: 2026-12-13 (user, PLAYTEST-4n: "When selecting things to interact with using magic, the depth of the selection icon does not match the depth of the item")
 Not identified on Claude's PC: holding X in the Leaky Cauldron showed glowing highlights near Harry, but which one is "the icon" and how far off it is needs the player's snapshot while targeting.
+2026-12-13 (Stage 8 frame dump while holding X): the blue target ring is drawn in the 3D part of the frame, not by the 2D HUD, so the HUD panel does not move it. Still needs the snapshot (PLAYTEST-8c item 11).
 
 ### BUG-017 — View-window numbers stuck on screen
 Severity: sev-3  Stage: 4  Status: fixed  Found: 2026-12-13 by Claude
