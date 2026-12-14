@@ -220,6 +220,7 @@ bool LaunchHost() {
         LOG_W("xr_bridge: %ls not found - headset off, flat screen only", exe.c_str());
         return false;
     }
+    DeleteFileW((dir + L"\\lhpvr-eyestep.txt").c_str());  // BUG-019 test: sent again at the first 3D frame
     DeleteFileW((dir + L"\\lhpvr-ss.txt").c_str());  // a live value from last time; the start value goes on the command line
     const std::wstring logs = dir + L"\\lhpvr-logs";
     CreateDirectoryW(logs.c_str(), nullptr);
@@ -1017,6 +1018,19 @@ void OnPresent(IDirect3DDevice9* game) {
             const int first = live_config::Get()->GetBool("vr.right_eye_first") ? 1 : 0;
             if (first != g_pairFirst) LOG_I("xr_bridge: %s eye drawn first from now on (vr.right_eye_first)", first ? "right" : "left");
             g_pairFirst = first;
+            {   // BUG-019 test: tell the headset program which step to keep the right eye's picture ring at
+                static std::string sentStep;
+                const std::string& step = live_config::Get()->GetString("vr.right_eye_buffer_step");
+                if (step != sentStep) {
+                    sentStep = step;
+                    FILE* f = nullptr;
+                    if (_wfopen_s(&f, (entry::ModDir() + L"\\lhpvr-eyestep.txt").c_str(), L"w") == 0 && f) {
+                        fprintf(f, "%s\n", step == "off" ? "-1" : step.c_str());
+                        fclose(f);
+                    }
+                    LOG_I("xr_bridge: right eye picture ring step %s (vr.right_eye_buffer_step)", step.c_str());
+                }
+            }
             SetNext(Kind::Stereo, first, req);
         }
         else
