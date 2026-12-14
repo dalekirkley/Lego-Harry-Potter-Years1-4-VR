@@ -74,7 +74,7 @@ void ArchivePreviousLog(const std::wstring& log) {
     while (FindNextFileW(h, &fd));
     FindClose(h);
     std::sort(old.begin(), old.end());  // names sort by time
-    for (size_t i = 0; i + 20 < old.size(); ++i) DeleteFileW((dir + L"\\" + old[i]).c_str());
+    for (size_t i = 0; i + 60 < old.size(); ++i) DeleteFileW((dir + L"\\" + old[i]).c_str());
 }
 
 void Start() {

@@ -228,3 +228,6 @@ Date: 2026-12-13. User: "Yes, find a way" (to using the game's font).
 ## D-034 — Stage 6T (wand pointer) skipped (2026-12-13)
 **Decision (user):** "Skip it, start 8". Spells stay aimed the game's own way (stick and auto-target). Can return in Phase 2 with motion hands.
 
+## D-035 — HUD panel follows the gaze; stutter goes first (2026-12-13)
+**Decisions (user):** the Stage 8 HUD panel "Follows my gaze" (tag-along, like the play-area message). Before it: the movement stutter ("I think there is a more important thing to fix first").
+

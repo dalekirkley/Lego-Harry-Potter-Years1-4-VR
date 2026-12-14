@@ -84,7 +84,7 @@ Actual: "far too extreme and cuts off required visual info".
 Fix: the cutaway (render.occlusion_fade, render.cutaway_height) is removed from the mod entirely (D-016). Harry behind walls/roofs goes back to the D-008 ladder (per-wall fade or outline) only if playtests ask.
 
 ### BUG-008 — Stutter / uneven frame pacing in the headset
-Severity: sev-2 (comfort)  Stage: 4  Status: open (shader part fixed, VR-pacing part tracked as BUG-001)  Reported: 2026-12-12 (user, during PLAYTEST-4)
+Severity: sev-2 (comfort)  Stage: 4  Status: open - measuring missed headset frames (2026-12-13); shader part fixed earlier  Reported: 2026-12-12 (user, during PLAYTEST-4)
 Evidence:
 - Shader compiles (new stutter probe, `diagnostics.hitch_probe`): the game compiles each new material's shaders from generated HLSL with d3dx9_41 on its render thread, 12 ms typical, up to 45 ms, in bursts of up to 18 (one 312 ms freeze). With an empty cache, reaching the Leaky Cauldron costs 680 compiles / 9.2 s. Results go to the game's CachedShaders folder, so each shader stalls only once per PC; the user's 12:00 headset session compiled nothing new.
 - Same session, host log: 300-frame windows with 3–27% of headset frames reused (game_fps 51–72): the stereo pipeline's lack of headroom (BUG-001), not shaders. The game-side log of that session was overwritten (now archived, see fix).
@@ -93,6 +93,7 @@ Fix:
 - Game logs are now kept: lhpvr-logs\game-<time>.log, newest 20.
 Update 2026-12-12 (PLAYTEST-4): judder still bad. The game-side probe showed almost no game hitches (worst 25–40 ms, a handful per minute) and no shader compiles during the bad stretches: the judder was the headset hand-off (BUG-001), now fixed by `vr.d3d9ex`. (That session's game log was later deleted by `tools\dev_run.ps1`; it now archives instead, and the numbers above were taken before.)
 Next: PLAYTEST-4b.
+- 2026-12-13 (evening, user: "the stutters that occur as you move around the room, which I believe are shader related"; "I have a 4090, its not the gpu"). Measured: the user's 16:55 headset session (SS 1.5, 5904x3324 per eye) compiled only 14 shaders in 4 minutes, none inside a slow frame; the host re-showed an old picture for 9-23% of headset frames in the walking stretches (game_fps 56-66 of 72), while the game's own work averaged 2-6 ms per frame. Test headset, portrait room, SS 1.5, one minute walking: 0 compiles, 0 hitches, steady 144 frames/s, game work 2.1 ms, 0 missed headset frames. So neither shaders nor the GPU explain it here; the misses happen only with the real headset hand-off. New log (no flag, diagnostics only): every request that skips headset frames is logged with the left/right eye's game time and the wait for the request (up to 40 a minute), plus a 10 s count "missed headset frames: N times, M frames, over P pairs". Game logs kept: 60 (was 20; test runs had pushed out the user's sessions). Next: a short headset walk with this log.
 
 ### BUG-007 — Smear beside the player right after landing a jump
 Severity: sev-2  Stage: 3  Status: closed (no smear reported in PLAYTEST-3c)  Reported: 2026-12-12 (PLAYTEST-3b)

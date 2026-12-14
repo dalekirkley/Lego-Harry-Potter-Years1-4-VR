@@ -83,6 +83,13 @@ double g_benchMs = 0;
 uint64_t g_benchN = 0;    // dev.bridge_bench: run the copy path every frame without a headset
 bool g_useWorkerFlag();
 LARGE_INTEGER g_leaveTick{};
+// Missed headset frames (stutter): per pair, how long each eye took in the
+// game (game work + the previous Present) and how long we waited for the
+// headset's request. Logged when a request skips headset frames.
+double g_lastGameMs = 0.0, g_lastWaitOne = 0.0, g_eyeGame[2] = {}, g_pairWait = 0.0;
+uint64_t g_skipEvents = 0, g_skipFrames = 0, g_pairsSeen = 0;
+unsigned g_skipLogged = 0;
+DWORD g_skipLogTick = 0;
 double QpcMs(const LARGE_INTEGER& a, const LARGE_INTEGER& b) {
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
@@ -721,6 +728,7 @@ bool NextRequest(uint64_t finishedId, FearVrRenderRequest& out) {
     if (WaitForSingleObject(g_requestEvent, kRequestWaitMs) != WAIT_OBJECT_0) ++g_waitTimeouts;
     QueryPerformanceCounter(&w1);
     g_waitMs += QpcMs(w0, w1);
+    g_lastWaitOne += QpcMs(w0, w1);
     return ReadRequest(out);
 }
 
@@ -736,6 +744,12 @@ void LogStats() {
           g_copySamples ? g_partMs[0] / g_copySamples : 0.0, g_copySamples ? g_partMs[1] / g_copySamples : 0.0,
           g_copySamples ? g_partMs[2] / g_copySamples : 0.0, g_copySamples ? g_partMs[3] / g_copySamples : 0.0);
     for (double& p : g_partMs) p = 0;
+    if (g_pairsSeen) {
+        LOG_I("xr_bridge: missed headset frames: %llu times, %llu frames, over %llu pairs (stutter)",
+              static_cast<unsigned long long>(g_skipEvents), static_cast<unsigned long long>(g_skipFrames),
+              static_cast<unsigned long long>(g_pairsSeen));
+        g_skipEvents = g_skipFrames = g_pairsSeen = 0;
+    }
     if (g_presents)
         LOG_I("xr_bridge: per frame: game %.2fms, bridge %.2fms (of which waiting for the headset %.2fms), %llu frames",
               g_gameMs / g_presents, g_bridgeMs / g_presents, g_waitMs / g_presents, static_cast<unsigned long long>(g_presents));
@@ -789,7 +803,8 @@ struct PresentTimer {
     LARGE_INTEGER enter;
     PresentTimer() {
         QueryPerformanceCounter(&enter);
-        if (g_leaveTick.QuadPart) g_gameMs += QpcMs(g_leaveTick, enter);
+        g_lastGameMs = g_leaveTick.QuadPart ? QpcMs(g_leaveTick, enter) : 0.0;
+        g_gameMs += g_lastGameMs;
         ++g_presents;
     }
     ~PresentTimer() {
@@ -855,6 +870,7 @@ void OnPresent(IDirect3DDevice9* game) {
     uint64_t finished = 0;
     bool haveNext = false;  // stereo: the next request was already fetched
     FearVrRenderRequest nextReq{};
+    if (job.kind == Kind::Stereo) g_eyeGame[job.eye & 1] = g_lastGameMs;
     if (job.kind == Kind::Stereo) {
         if (job.eye == 0) {
             g_pairSlot = ClaimSlot();
@@ -908,7 +924,23 @@ void OnPresent(IDirect3DDevice9* game) {
     if (stereo) {
         // left eye of the next headset frame; hold the game (<= 20 ms) until it exists
         if (haveNext) req = nextReq;
-        if ((haveNext || NextRequest(g_lastDone, req)) && req.frameId != g_lastDone)
+        g_lastWaitOne = haveNext ? g_lastWaitOne : 0.0;
+        const bool got = (haveNext || NextRequest(g_lastDone, req)) && req.frameId != g_lastDone;
+        if (got && job.kind == Kind::Stereo && g_lastDone && req.frameId > g_lastDone) {
+            ++g_pairsSeen;
+            const uint64_t skipped = req.frameId - g_lastDone - 1;
+            if (skipped) {
+                ++g_skipEvents;
+                g_skipFrames += skipped;
+                const DWORD t = time_scale::RealTicks();
+                if (t - g_skipLogTick > 60000) g_skipLogged = 0, g_skipLogTick = t;
+                if (g_skipLogged++ < 40)
+                    LOG_I("xr_bridge: headset frames missed %llu - last pair: left eye %.2f ms, right eye %.2f ms in the game; waited %.2f ms for this request",
+                          static_cast<unsigned long long>(skipped), g_eyeGame[0], g_eyeGame[1], g_lastWaitOne);
+            }
+        }
+        g_lastWaitOne = 0.0;
+        if (got)
             SetNext(Kind::Stereo, 0, req);
         else
             SetNext(Kind::None, 0, {});
