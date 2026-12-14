@@ -70,6 +70,7 @@ struct FrameJob {
 FrameJob g_job;            // what the frame being drawn right now was set up for
 EyeTarget g_next;          // published to the camera code for the next frame
 int g_pairSlot = -1;       // slot index holding the left eye while the right is drawn
+int g_pairFirst = 0;       // eye drawn first in the current pair (vr.right_eye_first, BUG-019 test)
 uint64_t g_lastDone = 0;   // newest request id already handed to the host
 std::atomic<bool> g_wantStereo{false};
 
@@ -914,16 +915,16 @@ void OnPresent(IDirect3DDevice9* game) {
         g_eyeSlept[e] = g_lastSlept;
     }
     if (job.kind == Kind::Stereo) {
-        if (job.eye == 0) {
+        if (job.eye == g_pairFirst) {
             g_pairSlot = ClaimSlot();
-            if (!Enqueue(game, 0, g_pairSlot, 0, false, false, job.req.frameId)) {
+            if (!Enqueue(game, 0, g_pairSlot, job.eye, false, false, job.req.frameId)) {
                 ReleaseSlot(g_pairSlot);
                 g_pairSlot = -1;
                 ++g_dropped;
                 finished = job.req.frameId;  // still wait for the next headset frame (never race)
             }
         } else if (g_pairSlot >= 0) {
-            if (!Enqueue(game, 1, g_pairSlot, 1, false, true, job.req.frameId)) {
+            if (!Enqueue(game, 1, g_pairSlot, job.eye, false, true, job.req.frameId)) {
                 Drain();  // let the left eye's job finish, then give the slot back
                 g_slotFailed[g_pairSlot] = false;
                 ReleaseSlot(g_pairSlot);
@@ -961,8 +962,8 @@ void OnPresent(IDirect3DDevice9* game) {
         LOG_D("xr_bridge: half-drawn pair given back (switched to the flat screen)");
     }
     SetFlag(FEARVR_BF_STEREO_ACTIVE, stereo);
-    if (stereo && job.kind == Kind::Stereo && job.eye == 0 && g_pairSlot >= 0) {
-        SetNext(Kind::Stereo, 1, job.req);  // right eye of the same headset frame
+    if (stereo && job.kind == Kind::Stereo && job.eye == g_pairFirst && g_pairSlot >= 0) {
+        SetNext(Kind::Stereo, 1 - g_pairFirst, job.req);  // other eye of the same headset frame
         return;
     }
     if (stereo) {
@@ -987,8 +988,12 @@ void OnPresent(IDirect3DDevice9* game) {
             }
         }
         g_lastWaitOne = 0.0;
-        if (got)
-            SetNext(Kind::Stereo, 0, req);
+        if (got) {
+            const int first = live_config::Get()->GetBool("vr.right_eye_first") ? 1 : 0;
+            if (first != g_pairFirst) LOG_I("xr_bridge: %s eye drawn first from now on (vr.right_eye_first)", first ? "right" : "left");
+            g_pairFirst = first;
+            SetNext(Kind::Stereo, first, req);
+        }
         else
             SetNext(Kind::None, 0, {});
         return;
