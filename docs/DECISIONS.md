@@ -231,3 +231,8 @@ Date: 2026-12-13. User: "Yes, find a way" (to using the game's font).
 ## D-035 — HUD panel follows the gaze; stutter goes first (2026-12-13)
 **Decisions (user):** the Stage 8 HUD panel "Follows my gaze" (tag-along, like the play-area message). Before it: the movement stutter ("I think there is a more important thing to fix first").
 
+## D-036 — Stutter fix: no 60 fps loading cap, textures staged in memory (2026-12-13)
+**Context:** PLAYTEST-8a log + test-game measurements (BUGS BUG-008). The user: "I have a 4090, its not the gpu" - confirmed: the game itself was late.
+**Decision:** two flags, both default on: `perf.no_loading_cap` skips the game's own 60 fps cap while it loads (0x966E70, build 660, signature-checked); `render.texture_staging` fills textures in a memory copy and sends them to the graphics card on the drawing thread (like the managed pool the game was written for). The 1 ms Windows timer was tried and dropped (no effect).
+**Trade-off:** loading can take the main thread's CPU time instead of yielding it (modern CPUs have cores to spare); texture copies use address space like the original game's managed pool (paused above 1600 MB).
+

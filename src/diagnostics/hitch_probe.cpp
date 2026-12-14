@@ -167,6 +167,11 @@ void Install(IDirect3DDevice9* dev, bool reconHooksShaders) {
     LOG_I("hitch_probe: on (%d device hooks, %d other d3dx9_41 compile hooks)", n, x);
 }
 
+double g_partMod = 0.0, g_partPresent = 0.0, g_partClock = 0.0;
+void NoteModAfterBridge(double ms) { g_partMod = ms; }
+void NotePresent(double presentMs, double clockMs) { g_partPresent = presentMs, g_partClock = clockMs; }
+void LastParts(double& m, double& p, double& c) { m = g_partMod, p = g_partPresent, c = g_partClock; }
+
 void OnPresent(double modMs) {
     if (!g_on) return;
     const LONGLONG now = Now();

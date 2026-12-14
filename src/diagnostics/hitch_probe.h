@@ -6,6 +6,11 @@ namespace lhpvr::hitch_probe {
 
 void Install(IDirect3DDevice9* dev, bool reconHooksShaders);  // after CreateDevice
 void OnPresent(double modMs);
+// BUG-008 frame parts (drawing thread): the mod's work after the headset copy,
+// the real Present call and the even frame clock, for the missed-frame log.
+void NoteModAfterBridge(double ms);
+void NotePresent(double presentMs, double clockMs);
+void LastParts(double& modAfterBridgeMs, double& presentMs, double& clockMs);
 
 // Called by shader_pairs, which owns the D3DXCompileShader hook: `ms` is how
 // long the caller was actually held up.

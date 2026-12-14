@@ -15,3 +15,7 @@
 | 4 | Quit the game | — | |
 
 Then tell me "done" and where the stutter was worst. I'll read the log myself.
+
+## Results (2026-12-13)
+User: "At the start of the actual gameplay there is a drop, in fact after any cutscene or loading screen there is a drop, but I spent 30 seconds before quitting walking back and forth in an area that was constantly doing it."
+Log: eye pictures 11-19 ms in the game, 0 ms waiting for the headset. Causes found and fixed: BUGS BUG-008, D-036.

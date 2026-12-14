@@ -15,6 +15,8 @@
 #include "core/system_d3d9.h"
 #include "diagnostics/log.h"
 #include "render/ex_pools.h"
+#include "diagnostics/sleep_watch.h"
+#include "diagnostics/hitch_probe.h"
 // fear-vr's shared contract (MIT): identical layout in the 32- and 64-bit builds.
 #include "ipc_names.h"
 #include "protocol.h"
@@ -87,6 +89,9 @@ LARGE_INTEGER g_leaveTick{};
 // game (game work + the previous Present) and how long we waited for the
 // headset's request. Logged when a request skips headset frames.
 double g_lastGameMs = 0.0, g_lastWaitOne = 0.0, g_eyeGame[2] = {}, g_pairWait = 0.0;
+int g_lastCreates = 0, g_eyeCreates[2] = {};
+double g_lastCreateMs = 0.0, g_lastLockMs = 0.0, g_eyeCreateMs[2] = {}, g_eyeLockMs[2] = {};
+double g_eyeParts[2][3] = {}, g_lastSlept = 0.0, g_eyeSlept[2] = {};
 uint64_t g_skipEvents = 0, g_skipFrames = 0, g_pairsSeen = 0;
 unsigned g_skipLogged = 0;
 DWORD g_skipLogTick = 0;
@@ -805,6 +810,8 @@ struct PresentTimer {
         QueryPerformanceCounter(&enter);
         g_lastGameMs = g_leaveTick.QuadPart ? QpcMs(g_leaveTick, enter) : 0.0;
         g_gameMs += g_lastGameMs;
+        ex_pools::TakeFrame(g_lastCreates, g_lastCreateMs, g_lastLockMs);
+        g_lastSlept = sleep_watch::TakeSleptMs();
         ++g_presents;
     }
     ~PresentTimer() {
@@ -813,9 +820,34 @@ struct PresentTimer {
     }
 };
 
+// BUG-008: steps of one OnPresent, logged when it takes over 30 ms
+struct StepClock {
+    LARGE_INTEGER t0, last;
+    double ms[4] = {};
+    int kindBefore = 0;
+    StepClock() { QueryPerformanceCounter(&t0), last = t0; }
+    void Mark(int i) {
+        LARGE_INTEGER n;
+        QueryPerformanceCounter(&n);
+        ms[i] = QpcMs(last, n);
+        last = n;
+    }
+    ~StepClock() {
+        LARGE_INTEGER n;
+        QueryPerformanceCounter(&n);
+        const double total = QpcMs(t0, n);
+        static int logged = 0;
+        if (total > 30.0 && logged++ < 20)
+            LOG_I("xr_bridge: slow hand-off %.1f ms (bench %.1f, stats %.1f, hand over %.1f, next frame %.1f; job was %d, now %d)",
+                  total, ms[0], ms[1], ms[2], QpcMs(last, n), kindBefore, static_cast<int>(g_job.kind));
+    }
+};
+
 void OnPresent(IDirect3DDevice9* game) {
     if (!g_shared || !g_devEx) return;
     PresentTimer timer;
+    StepClock steps;
+    steps.kindBefore = static_cast<int>(g_job.kind);
     if (g_bench && g_job.kind == Kind::None) {
         // dev.bridge_bench: no headset is asking for pictures; time one eye copy
         // per frame as if it were (never set while playing)
@@ -850,9 +882,11 @@ void OnPresent(IDirect3DDevice9* game) {
             buf ^= 1;
         }
     }
+    steps.Mark(0);
     InterlockedIncrement64(reinterpret_cast<volatile LONG64*>(&g_shared->gameHeartbeat));
     LogStats();
     ex_pools::LogStats();
+    steps.Mark(1);
     if (!HostReady()) {
         if (g_job.kind != Kind::None) {
             ReleaseSlot(g_pairSlot);
@@ -870,7 +904,15 @@ void OnPresent(IDirect3DDevice9* game) {
     uint64_t finished = 0;
     bool haveNext = false;  // stereo: the next request was already fetched
     FearVrRenderRequest nextReq{};
-    if (job.kind == Kind::Stereo) g_eyeGame[job.eye & 1] = g_lastGameMs;
+    if (job.kind == Kind::Stereo) {
+        const int e = job.eye & 1;
+        g_eyeGame[e] = g_lastGameMs;
+        g_eyeCreates[e] = g_lastCreates;
+        g_eyeCreateMs[e] = g_lastCreateMs;
+        g_eyeLockMs[e] = g_lastLockMs;
+        hitch_probe::LastParts(g_eyeParts[e][0], g_eyeParts[e][1], g_eyeParts[e][2]);
+        g_eyeSlept[e] = g_lastSlept;
+    }
     if (job.kind == Kind::Stereo) {
         if (job.eye == 0) {
             g_pairSlot = ClaimSlot();
@@ -898,7 +940,9 @@ void OnPresent(IDirect3DDevice9* game) {
             ++g_dropped;
         }
         finished = job.req.frameId;
-    }    if (finished) g_lastDone = finished;
+    }
+    if (finished) g_lastDone = finished;
+    steps.Mark(2);
 
     // 2) set up the next frame
     FearVrRenderRequest req{};
@@ -935,8 +979,11 @@ void OnPresent(IDirect3DDevice9* game) {
                 const DWORD t = time_scale::RealTicks();
                 if (t - g_skipLogTick > 60000) g_skipLogged = 0, g_skipLogTick = t;
                 if (g_skipLogged++ < 40)
-                    LOG_I("xr_bridge: headset frames missed %llu - last pair: left eye %.2f ms, right eye %.2f ms in the game; waited %.2f ms for this request",
-                          static_cast<unsigned long long>(skipped), g_eyeGame[0], g_eyeGame[1], g_lastWaitOne);
+                    LOG_I("xr_bridge: headset frames missed %llu - last pair: left eye %.2f ms, right eye %.2f ms in the game "
+                          "(of which slept %.1f+%.1f, mod %.1f+%.1f, Present %.1f+%.1f, frame clock %.1f+%.1f; created %d+%d stand-ins %.2f+%.2f ms, locks %.2f+%.2f ms); waited %.2f ms for this request",
+                          static_cast<unsigned long long>(skipped), g_eyeGame[0], g_eyeGame[1], g_eyeSlept[0], g_eyeSlept[1], g_eyeParts[0][0], g_eyeParts[1][0],
+                          g_eyeParts[0][1], g_eyeParts[1][1], g_eyeParts[0][2], g_eyeParts[1][2], g_eyeCreates[0], g_eyeCreates[1],
+                          g_eyeCreateMs[0], g_eyeCreateMs[1], g_eyeLockMs[0], g_eyeLockMs[1], g_lastWaitOne);
             }
         }
         g_lastWaitOne = 0.0;

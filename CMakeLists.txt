@@ -82,6 +82,8 @@ add_library(lhpvr_d3d9 SHARED
   src/render/tabletop.cpp
   src/input/xinput_hook.cpp
   src/core/time_scale.cpp
+  src/diagnostics/sleep_watch.cpp
+  src/core/load_cap.cpp
   src/core/game_settings.cpp
   src/vr/xr_bridge.cpp)
 # fear-vr's shared IPC contract (MIT, pinned checkout) - the 64-bit host is

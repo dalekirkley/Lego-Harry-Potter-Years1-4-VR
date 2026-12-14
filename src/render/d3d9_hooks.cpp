@@ -30,6 +30,8 @@
 #include "diagnostics/hitch_probe.h"
 #include "diagnostics/ex_survey.h"
 #include "render/ex_pools.h"
+#include "diagnostics/sleep_watch.h"
+#include "core/load_cap.h"
 #include "diagnostics/crash_log.h"
 #include "game/collision_guard.h"
 #include "render/shader_pairs.h"
@@ -201,20 +203,60 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
         LOG_I("first frame presented");
     }
     const auto cfg = lhpvr::live_config::Get();
+    // BUG-008: time each part of the mod's Present work; a slow frame names the part
+    LARGE_INTEGER qf, q0, q1;
+    QueryPerformanceFrequency(&qf);
+    double partMs[16] = {};
+    int part = 0;
+    QueryPerformanceCounter(&q0);
+    auto lap = [&]() {
+        QueryPerformanceCounter(&q1);
+        partMs[part++] = (q1.QuadPart - q0.QuadPart) * 1000.0 / qf.QuadPart;
+        q0 = q1;
+    };
+    lhpvr::ex_pools::OnPresent();       // textures filled since the last frame (render.texture_staging)
+    lap();
     lhpvr::vignette::OnPresent(dev);    // comfort vignette, before the shot and the eye copy
     lhpvr::osd::OnPresent(dev);         // adjust readout (view window / edge)
     lhpvr::frame_grab::OnPresent(dev);  // before the marker: the shot shows the game's own image
+    lap();
     lhpvr::xr_bridge::OnPresent(dev);   // headset copy, also before the marker
+    lap();
     if (cfg->GetBool("features.stage0_marker")) DrawMarker(dev);
     if (g_reconInstalled) lhpvr::recon::OnPresent();
+    lap();
     lhpvr::camera_hook::OnPresent();
+    lap();
     lhpvr::motion_blur::OnPresent();
     lhpvr::shader_pairs::OnPresent();
+    lap();
     lhpvr::tabletop::OnPresent();
+    lap();
     lhpvr::xinput_hook::OnPresent();
     lhpvr::cutscene_ff::OnPresent();
     lhpvr::time_scale::OnPresent();
     lhpvr::mem_scan::OnPresent();
+    lap();
+    {
+        static const char* const kPart[] = {"texture uploads", "vignette/osd/shot", "headset copy", "marker/recon",
+                                            "camera", "blur/shader pairs", "tabletop", "input/cutscene/clock/scan"};
+        double total = 0.0;
+        for (int i = 0; i < part; ++i) total += partMs[i];
+        static DWORD slowTick = 0;
+        static int slowLogged = 0;
+        if (total - partMs[2] > 8.0 || partMs[2] > 30.0) {  // the headset copy waits (<= 20 ms) by design
+            const DWORD t = GetTickCount();
+            if (t - slowTick > 60000) slowTick = t, slowLogged = 0;
+            if (slowLogged++ < 20) {
+                char b[512];
+                int n = 0;
+                for (int i = 0; i < part; ++i)
+                    if (partMs[i] >= 0.5) n += sprintf_s(b + n, sizeof(b) - n, " %s %.1f", kPart[i], partMs[i]);
+                LOG_I("slow mod frame: %.1f ms -%s", total, b);
+            }
+        }
+        lhpvr::hitch_probe::NoteModAfterBridge(total - partMs[0] - partMs[1] - partMs[2]);
+    }
 
     {   // frame rate, every 10 s (performance checks)
         static DWORD fpsTick = lhpvr::time_scale::RealTicks();  // real time: fast-forward scales GetTickCount
@@ -248,8 +290,14 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
         lhpvr::hitch_probe::OnPresent((now.QuadPart - presentStart.QuadPart) * 1000.0 / f.QuadPart);
         lhpvr::ex_survey::OnPresent();
     }
+    LARGE_INTEGER p0, p1, p2;
+    QueryPerformanceCounter(&p0);
     const HRESULT hr = g_realPresent(dev, src, dst, wnd, dirty);
+    QueryPerformanceCounter(&p1);
     lhpvr::time_scale::FrameBoundary(cfg->GetBool("vr.even_frame_clock") && lhpvr::xr_bridge::HeadsetPaced());
+    QueryPerformanceCounter(&p2);
+    lhpvr::hitch_probe::NotePresent((p1.QuadPart - p0.QuadPart) * 1000.0 / qf.QuadPart,
+                                    (p2.QuadPart - p1.QuadPart) * 1000.0 / qf.QuadPart);
     return ShieldPresentResult(hr);
 }
 
@@ -405,6 +453,8 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
         lhpvr::portraits::InstallDeviceHooks(*out);
         lhpvr::xinput_hook::Install();
         lhpvr::time_scale::Install();
+        lhpvr::sleep_watch::Install();
+        lhpvr::load_cap::Install();
         lhpvr::xr_bridge::OnDeviceCreated(*out);
         if (lhpvr::live_config::Get()->GetBool("diagnostics.recon")) {
             lhpvr::recon::InstallDeviceHooks(*out);
