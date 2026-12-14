@@ -16,7 +16,7 @@ Verified:
 
 ### BUG-019 — Slight camera shake in the right eye
 Severity: sev-2 (possible comfort issue)  Stage: 8  Status: open, needs detail  Reported: 2026-12-14 (user, PLAYTEST-8c: "a new bug is a slight camera shake in the right eye view")
-Log of that session (07:33-07:43) shows steady frame pacing (game steps 13.8-14.1 ms on the even clock, 0 hitches, 0 missed headset frames), so it is not a stutter. New in this build: the right eye's frames skip the HUD drawing (hud.panel). To find out: is it the whole world or only the HUD panel, and does it go away with hud.panel off.
+Log of that session (07:33-07:43) shows steady frame pacing (game steps 13.8-14.1 ms on the even clock, 0 hitches, 0 missed headset frames), so it is not a stutter. New in this build: the right eye's frames skip the HUD drawing (hud.panel). User: the whole world shakes, not the HUD panel. A/B test 2026-12-14 (tools/ab_hud_panel.ps1, hud.panel off/on every 30 s): "only there with it on, it was definitely turning the shake on and off". So hud.panel causes it; right eye only points at the right-eye frames skipping the HUD (less work than the left). Fix built: the right eye draws the HUD too, into a hidden picture (`hud.panel_right_eye_draw`, default on). Needs the same A/B check on that setting.
 
 ### BUG-018 — Magic selection icon at the wrong depth
 Severity: sev-2  Stage: 4  Status: open, waiting for a snapshot (PLAYTEST-4o)  Reported: 2026-12-13 (user, PLAYTEST-4n: "When selecting things to interact with using magic, the depth of the selection icon does not match the depth of the item")

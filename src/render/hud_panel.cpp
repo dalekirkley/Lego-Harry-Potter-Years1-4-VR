@@ -74,6 +74,8 @@ IDirect3DDevice9* g_dev = nullptr;
 HudShare* g_share = nullptr;
 IDirect3DTexture9* g_tex[2] = {};
 IDirect3DSurface9* g_surf[2] = {};
+IDirect3DSurface9* g_scratch = nullptr;  // right-eye HUD goes here (never shown): both eyes do the same work (BUG-019)
+bool g_rightScratch = true;              // hud.panel_right_eye_draw
 int g_write = 0;
 
 // the game's HUD sprite shaders (up to 8 objects)
@@ -127,16 +129,20 @@ void EndRedirect() {
     for (int i = 0; i < 4; ++i) g_setRS(g_dev, kForced[i], g_gameRS[i]);
 }
 
-void BeginRedirect() {
+void BeginRedirect(bool scratch) {
     g_redirected = true;
-    g_setRT(g_dev, 0, g_surf[g_write]);  // also sets the viewport to the whole picture
-    if (!g_captured) g_dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0x00000000, 1.0F, 0);
-    g_captured = true;
+    g_setRT(g_dev, 0, scratch ? g_scratch : g_surf[g_write]);  // also sets the viewport to the whole picture
+    if (scratch) {
+        g_dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0x00000000, 1.0F, 0);
+    } else {
+        if (!g_captured) g_dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0x00000000, 1.0F, 0);
+        g_captured = true;
+    }
     for (int i = 0; i < 4; ++i) g_setRS(g_dev, kForced[i], kForcedValue[i]);
 }
 
 // true: the draw is the HUD and was handled (drawn into our picture or skipped)
-enum class Hud { NotHud, Draw, Skip };
+enum class Hud { NotHud, Draw, Scratch, Skip };
 Hud Classify() {
     if (!g_on || !g_curVS || !g_back || g_gameRT0 != g_back) return Hud::NotHud;
     bool hud = false;
@@ -145,7 +151,8 @@ Hud Classify() {
     if (!g_flag) return Hud::NotHud;
     const int eye = tabletop::FrameEye();
     if (eye < 0) return Hud::NotHud;  // flat screen: the HUD stays in the picture
-    return eye == 0 ? Hud::Draw : Hud::Skip;
+    if (eye == 0) return Hud::Draw;
+    return g_rightScratch && g_scratch ? Hud::Scratch : Hud::Skip;
 }
 
 template <typename F>
@@ -157,9 +164,13 @@ HRESULT Route(F draw) {
         case Hud::Skip:
             ++g_skipped;
             return D3D_OK;
+        case Hud::Scratch:
+            if (!g_redirected) BeginRedirect(true);
+            ++g_skipped;
+            return draw();
         case Hud::Draw:
         default:
-            if (!g_redirected) BeginRedirect();
+            if (!g_redirected) BeginRedirect(false);
             ++g_draws;
             return draw();
     }
@@ -261,6 +272,8 @@ void Install(IDirect3DDevice9* dev, bool deviceIsEx, bool reconInstalled) {
         }
         g_share->handle[i] = reinterpret_cast<uintptr_t>(h);
     }
+    if (FAILED(dev->CreateRenderTarget(kW, kH, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &g_scratch, nullptr)))
+        g_scratch = nullptr;  // then the right eye skips the HUD as before
     const auto cfg = live_config::Get();
     g_share->width = kW, g_share->height = kH;
     g_share->published = -1;
@@ -299,6 +312,7 @@ void OnPresent() {
     if (!g_on) return;
     EndRedirect();
     g_flag = live_config::Get()->GetBool("hud.panel");
+    g_rightScratch = live_config::Get()->GetBool("hud.panel_right_eye_draw");
     const int eye = tabletop::FrameEye();  // the eye of the frame just finished
     if (eye == 0) {
         if (g_captured) g_pending = true, g_pendingBuf = g_write;
@@ -321,8 +335,8 @@ void OnPresent() {
     const DWORD t = GetTickCount();
     if (t - logTick >= 10000) {
         logTick = t;
-        LOG_I("hud_panel: last 10 s %ld HUD draws on the panel, %ld skipped (right eye), %d HUD shaders known, panel %s",
-              g_draws, g_skipped, g_hudVSCount, g_share->visible ? "shown" : "hidden");
+        LOG_I("hud_panel: last 10 s %ld HUD draws on the panel, %ld right eye (%s), %d HUD shaders known, panel %s",
+              g_draws, g_skipped, g_rightScratch && g_scratch ? "drawn unseen" : "skipped", g_hudVSCount, g_share->visible ? "shown" : "hidden");
         g_draws = g_skipped = 0;
     }
     // developer check: lhpvr_hudshot -> lhpvr_hud.bmp (the newest HUD picture, 32-bit with alpha)
