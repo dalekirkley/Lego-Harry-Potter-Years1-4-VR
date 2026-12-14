@@ -629,6 +629,13 @@ bool DirectCapture(IDirect3DDevice9* game, int slot, int eye, bool both, bool pu
         IDirect3DSurface9* level = nullptr;
         ok = SUCCEEDED(g_tex[e][slot]->GetSurfaceLevel(0, &level)) &&
              SUCCEEDED(game->StretchRect(back, nullptr, level, nullptr, D3DTEXF_NONE));
+        // dev.frame_stamp (BUG-019): the top-left pixel carries the pair's frame
+        // number; the headset program (patch 0010) checks each eye shows its own pair
+        static const bool stamp = live_config::Get()->GetBool("dev.frame_stamp");
+        if (ok && stamp && !both) {
+            const RECT px{0, 0, 1, 1};
+            game->ColorFill(level, &px, 0xA5000000u | static_cast<D3DCOLOR>(frameId & 0xFFFFFF));
+        }
         if (level) level->Release();
     }
     back->Release();
