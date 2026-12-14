@@ -29,4 +29,4 @@ Then tell me "done", plus: do the portraits look right now? Anything odd about t
 
 ## Result (2026-12-13, user)
 - Portraits: "You fixed it!" -> BUG-015 fixed.
-- Message placement (steps 8-10) and app name (step 2): not reported yet.
+- Message placement (steps 8-10) and app name (step 2): "Both other items are clear now too" -> D-029 confirmed.
