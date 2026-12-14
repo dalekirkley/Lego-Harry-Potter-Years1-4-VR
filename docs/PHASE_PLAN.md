@@ -13,7 +13,7 @@ Mode: agentic | Gate: hard | Stage 5T of 10 (Stage 0 passed 2026-12-08, Stages 1
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
 ❓ Need from you   Nothing
 🐞 Open bugs   BUG-018 (sev-2): magic selection icon at the wrong depth — needs your snapshot · BUG-013 (sev-1): crash in the game's drawing code — safety net, never fired since · BUG-011 (sev-3): cutscene ghosting — same even clock on the flat screen, needs your check  · BUG-008 (sev-2) + BUG-001 (sev-3): judder — fix built, needs your headset check · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8
-▶ Next   Stage 5T: table grabbing — brief, then build; PLAYTEST-5 at the gate.
+▶ Next   You: keep the small 5T extras (reset, per-level scale) or move on to Stage 8.
 
 ---
 
@@ -110,7 +110,7 @@ PLAYTEST-3 (2026-12-12): smear fix verified; not passed — controllers were map
 Exit: hours-long seated play without discomfort; Harry is never hidden behind a wall or roof for more than a moment.
 
 ### Stage 5T — Table interaction
-- [ ] Grab the world with one hand to drag, two hands to rotate/scale
+- [x] ~~Grab the world with one hand to drag, two hands to rotate/scale~~ dropped (D-032): the adjust grip + sticks from Stage 4 stay
 - [ ] Reset table view; per-level remembered scale
 Exit: the player can always get a good view of the action.
 

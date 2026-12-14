@@ -216,3 +216,8 @@ Date: 2026-12-13. User: "Yes, find a way" (to using the game's font).
 **Decision (user):** "hard" — every remaining stage stops for a playtest before the next starts.
 **Why:** Stage 5T moves the world by hand, the most comfort-sensitive stage left; problems are caught before later work builds on them.
 
+## D-032 — No hand grabbing; the current view and stick controls stay (2026-12-13)
+**Context:** Stage 5T planned grabbing the table with one or two hands.
+**Decision (user):** "I think the current view and controls are actually the way ahead" — no hand grabbing. Table height, turn and scale stay on the adjust grip + sticks (Stage 4).
+**Effect:** Stage 5T's grab item is dropped. Its exit ("the player can always get a good view") is met by the Stage 4 controls. Remaining small items (reset button, per-level remembered scale) await the user's choice.
+
