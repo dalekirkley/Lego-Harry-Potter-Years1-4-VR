@@ -221,3 +221,7 @@ Date: 2026-12-13. User: "Yes, find a way" (to using the game's font).
 **Decision (user):** "I think the current view and controls are actually the way ahead" — no hand grabbing. Table height, turn and scale stay on the adjust grip + sticks (Stage 4).
 **Effect:** Stage 5T's grab item is dropped. Its exit ("the player can always get a good view") is met by the Stage 4 controls. Remaining small items (reset button, per-level remembered scale) await the user's choice.
 
+## D-033 — Recentre is the reset; Stage 5T closed (2026-12-13)
+**Context:** the user wanted a reset for headset drift. The recentre (both sticks held in for 0.5 s) already re-places the table in front of the head and keeps the user's height, turn and scale. A 2-second full reset to defaults was offered.
+**Decision (user):** "Recentre is enough". No full reset and no per-level remembered scale. Stage 5T closed with nothing new built.
+
