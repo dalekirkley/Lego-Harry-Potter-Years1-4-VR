@@ -4,7 +4,7 @@ Mode: agentic
 Gate: hard (Stages 0–4), revisit after Stage 4
 
 ## Status — LEGO Harry Potter 1–4 VR (Tabletop) — 2026-12-13
-Mode: agentic | Gate: hard | Stage 4 of 10 (Stage 0 passed 2026-12-08, Stages 1–2 passed 2026-12-09, Stage 3 passed 2026-12-12)
+Mode: agentic | Gate: hard | Stage 5T of 10 (Stage 0 passed 2026-12-08, Stages 1–2 passed 2026-12-09, Stage 3 passed 2026-12-12, Stage 4 passed 2026-12-13)
 
 ✅ Built and tested   Return To Play Area message in the room, SteamVR app name (PLAYTEST-4q, D-029) · Moving portraits steady and sharp (PLAYTEST-4q, D-030) · Picture size from SteamVR + supersampling, play-area trigger (PLAYTEST-4p) · Return To Play Area fades and shows in the game's font (PLAYTEST-4o; now reworked) · View window adjustable in VR, your 2.5 / 1.0 now default (PLAYTEST-4m) · Fade to black outside the game camera's view (PLAYTEST-4l, too small: now adjustable) · Slowdown after pausing and stick drift fixed, vignette off (PLAYTEST-4k) · BUG-010 crash fixed, 4K + edge smoothing (PLAYTEST-4i) · Stage 0: mod loads, safety · Stage 1: tabletop view · Stage 2: stereo 3D, table in front of you · Stage 3: Steam Frame controllers as a gamepad (all buttons), hold A to fast-forward cutscenes, depth of field and motion blur off (PLAYTEST-3/3b/3c) · Stage 4 (PLAYTEST-4): table height/turn/scale in VR, cutaway removed
 🔧 Built, not yet tested   snapshot button (D-025) · In-level events and pause on the 16:9 screen, left stick walks (D-022; game-camera view itself confirmed in PLAYTEST-4j) · Judder fix: eye pictures go to the headset on the GPU (D3D9Ex, ~0.35 ms instead of ~4 ms per eye) · view turns to the game camera on new areas, cutscenes and camera cuts · hold-A fast-forward no longer triggers in the dormitory · cutscenes use the default view, your own view kept apart (D-018) · cutscenes on a flat 16:9 screen, menus 16:9 (D-019)
@@ -13,7 +13,7 @@ Mode: agentic | Gate: hard | Stage 4 of 10 (Stage 0 passed 2026-12-08, Stages 1�
 ❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
 ❓ Need from you   Nothing
 🐞 Open bugs   BUG-018 (sev-2): magic selection icon at the wrong depth — needs your snapshot · BUG-013 (sev-1): crash in the game's drawing code — safety net, never fired since · BUG-011 (sev-3): cutscene ghosting — same even clock on the flat screen, needs your check  · BUG-008 (sev-2) + BUG-001 (sev-3): judder — fix built, needs your headset check · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8
-▶ Next   Decide whether Stage 4 is done (tag stage-4-pass).
+▶ Next   Choose the gate for Stages 5T onward (hard gates for Stages 0–4 are done), then Stage 5T: table grabbing.
 
 ---
 
