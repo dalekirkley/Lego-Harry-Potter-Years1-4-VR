@@ -225,3 +225,6 @@ Date: 2026-12-13. User: "Yes, find a way" (to using the game's font).
 **Context:** the user wanted a reset for headset drift. The recentre (both sticks held in for 0.5 s) already re-places the table in front of the head and keeps the user's height, turn and scale. A 2-second full reset to defaults was offered.
 **Decision (user):** "Recentre is enough". No full reset and no per-level remembered scale. Stage 5T closed with nothing new built.
 
+## D-034 — Stage 6T (wand pointer) skipped (2026-12-13)
+**Decision (user):** "Skip it, start 8". Spells stay aimed the game's own way (stick and auto-target). Can return in Phase 2 with motion hands.
+
