@@ -10,7 +10,7 @@ Mode: agentic | Gate: hard | Stage 8 of 10 (Stage 0 passed 2026-12-08, Stages 1�
 🔧 Built, not yet tested   HUD panel that follows your gaze: studs, counters, prompts (`hud.panel`, PLAYTEST-8c) · snapshot button (D-025) · In-level events and pause on the 16:9 screen, left stick walks (D-022; game-camera view itself confirmed in PLAYTEST-4j) · Judder fix: eye pictures go to the headset on the GPU (D3D9Ex, ~0.35 ms instead of ~4 ms per eye) · view turns to the game camera on new areas, cutscenes and camera cuts · hold-A fast-forward no longer triggers in the dormitory · cutscenes use the default view, your own view kept apart (D-018) · cutscenes on a flat 16:9 screen, menus 16:9 (D-019)
 ✅ Done   BUG-008 stutter fixed (user: "All stuttering, including cutscenes, is gone")
 ⬜ Not started   Table grabbing (5T) · wand pointer (6T) · hearts and character faces onto the HUD panel (they are 3D, see Stage 8) · moving the HUD panel with the adjust grip · in-VR settings · better antialiasing: SMAA in the headset program first, DLAA maybe later (D-028; FSR 3 needs DirectX 12, not possible here) · packaging
-❌ Won't be in Phase 1   First-person view, physics wand hands, full-body IK — deferred to a later phase (D-001)
+❌ Won't be done   First-person view, physics wand hands, full-body IK — dropped for good (D-039); tabletop is the only view
 ❓ Need from you   Nothing
 🐞 Open bugs   BUG-019 (sev-2): slight shake in the right eye - needs detail · BUG-018 (sev-2): magic selection icon at the wrong depth — needs your snapshot · BUG-013 (sev-1): crash in the game's drawing code — safety net, never fired since · BUG-011 (sev-3): cutscene ghosting — same even clock on the flat screen, needs your check  · BUG-008 (sev-2) + BUG-001 (sev-3): judder — fix built, needs your headset check · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8
 ▶ Next   You: PLAYTEST-8c (HUD panel, about 15 minutes).
@@ -20,7 +20,7 @@ Mode: agentic | Gate: hard | Stage 8 of 10 (Stage 0 passed 2026-12-08, Stages 1�
 ## Phase 1 — Tabletop VR (this plan)
 The world is shown as a living LEGO diorama in front of a seated player at true stereo depth, with full 6DoF head tracking. The game is played with the Steam Frame controllers acting as a gamepad. The "table" follows the active character smoothly and can be grabbed, moved, rotated and scaled by hand.
 
-Stage mapping from the wizard template: Stages 5–7 (physics hands, weapons, IK) are replaced by Stage 5T (table interaction) and an optional Stage 6T (wand pointer). They come back in Phase 2 (first-person).
+Stage mapping from the wizard template: Stages 5–7 (physics hands, weapons, IK) are replaced by Stage 5T (table interaction) and an optional Stage 6T (wand pointer). They will not come back (D-039).
 
 ### Prerequisites (before Stage 0)
 - [x] Build tools: Git 2.56.1, CMake 4.4.4, VS 2022 Build Tools, OpenXR SDK 1.1.65, MinHook 1.3.4 (D-003)
@@ -141,5 +141,5 @@ Exit: no file editing ever needed.
 - [ ] `dist/` installer, README, uninstall; credits for fear-vr (MIT)
 Exit: Phase 1 done.
 
-## Phase 2 — First-person (later)
-Head on the character, wand in the dominant hand, gesture casting, hands, IK. Plan after Phase 1 ships.
+## Phase 2 — First-person: dropped (D-039)
+The user does not think a first-person view will work for this game. No Phase 2 is planned; tabletop is the whole mod.
