@@ -2,7 +2,11 @@
 
 A work-in-progress mod that lets you play the original 2010 PC release of *LEGO Harry Potter: Years 1–4* (Steam, app 21130) in a VR headset. It's a fan project, not affiliated with the game's makers.
 
-It has two ways to see the game:
+This is 100% vibecoded, using various skills such as REA, and the VR Conversion skill at https://github.com/bigbossafman/VR-Mod-Vibecoding-Wizard.
+
+I tell Claude Code what I want, playtest, and direct the final user experience, AI does all the rest. If you don't like that, don't play it, its all cool, no harm no foul. :) This, and future Lego game conversions are for my own fun, and to scratch a gaming itch that nobody else was scratching, its far too niche for a commercial developer to care about doing these conversions.
+
+There are two ways to see the game:
 
 - **Game camera view** (the default): you sit where the game's own camera is and see the world in 3D around you. The camera moves as it does on a flat screen; your head can look and lean around it.
 - **Table view**: the world is a LEGO diorama on a table in front of you, and you watch Harry from above.
