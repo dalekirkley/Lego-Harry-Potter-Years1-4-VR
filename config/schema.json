@@ -46,6 +46,7 @@
     "input.vr_rumble":            { "type": "bool",  "default": true,  "section": "Input", "label": "Controller rumble when the game rumbles" },
     "cutscene.fast_forward_hold":  { "type": "bool",  "default": true,  "section": "Cutscenes", "label": "Hold a button to fast-forward cutscenes (needs game restart)" },
     "cutscene.fast_forward_button": { "type": "enum", "default": "a", "values": ["a", "b", "x", "y", "back", "lb", "rb"], "section": "Cutscenes", "label": "Fast-forward button (hold during a cutscene)" },
+    "cutscene.fast_forward_story_only": { "type": "bool", "default": true, "section": "Cutscenes", "label": "Fast-forward only in story cutscenes (not the opening intro, menus or loading screens)" },
     "cutscene.fast_forward_speed": { "type": "float", "default": 4.0, "min": 1.5, "max": 8.0, "section": "Cutscenes", "label": "Fast-forward speed (times normal)" },
     "render.no_motion_blur":      { "type": "bool",  "default": true,  "section": "Rendering", "label": "No motion blur (stops sideways smears beside characters in the headset; the game's own switch applies at next game start)" },
     "render.no_depth_of_field":   { "type": "bool",  "default": true,  "section": "Rendering", "label": "No depth of field (stops the game blurring parts of the table; applies at next game start)" },

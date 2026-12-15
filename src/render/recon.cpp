@@ -291,7 +291,7 @@ HRESULT STDMETHODCALLTYPE HookSetDS(IDirect3DDevice9* d, IDirect3DSurface9* ds) 
     return g_realSetDS(d, ds);
 }
 HRESULT STDMETHODCALLTYPE HookClear(IDirect3DDevice9* d, DWORD n, const D3DRECT* r, DWORD flags, D3DCOLOR c, float z, DWORD st) {
-    target_ring::NoteClear(n, flags);
+    target_ring::NoteClear(d, n, flags);
     if (g_dumping && g_dump) fprintf(g_dump, "  CLEAR flags %lu rects %lu color %08lX z %.2f stencil %lu\n", flags, n, c, z, st);
     return g_realClear(d, n, r, flags, c, z, st);
 }

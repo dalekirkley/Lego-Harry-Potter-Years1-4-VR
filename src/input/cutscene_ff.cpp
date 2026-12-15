@@ -16,6 +16,8 @@ namespace lhpvr::cutscene_ff {
 namespace {
 
 bool g_active = false;
+bool g_hadControl = false;   // gameplay seen since the game started
+unsigned g_lastCalls = 0, g_lastCams = 0;
 
 WORD ButtonMask(const std::string& name) {
     if (name == "b") return XINPUT_GAMEPAD_B;
@@ -34,7 +36,19 @@ void OnPresent() {
     bool want = false;
     if (cfg->GetBool("cutscene.fast_forward_hold") && xinput_hook::Installed()) {
         const bool held = (xinput_hook::Buttons() & ButtonMask(cfg->GetString("cutscene.fast_forward_button"))) != 0;
-        want = held && camera_hook::NonInteractive();
+        // story_only (default): only story cutscenes (their camera pattern) after the player has had
+        // control once - not the opening intro, title, menus or the loading cauldron, where the same
+        // button selects things.
+        want = held && (cfg->GetBool("cutscene.fast_forward_story_only")
+                            ? g_hadControl && camera_hook::InCutscene()
+                            : camera_hook::NonInteractive());
+    }
+    const unsigned calls = camera_hook::StableCalls(), cams = camera_hook::StableCameras();
+    if (cams >= 12) g_hadControl = true;  // gameplay shows 14+ cameras (HUD portraits)
+    if (calls != g_lastCalls || cams != g_lastCams) {
+        g_lastCalls = calls, g_lastCams = cams;
+        if (cams) LOG_I("cutscene_ff: game screen pattern %u views / %u cameras (%s)", calls, cams,
+                        camera_hook::InCutscene() ? "story cutscene" : cams >= 12 ? "gameplay" : "menu, loading or other");
     }
     if (want != g_active) {
         g_active = want;

@@ -10,3 +10,4 @@ Setup: nothing to change; Claude runs the A/B switch in item 5. If you feel warm
 6. Anything else in the HUD that moved or looks wrong since last time?
 
 Results:
+- 2026-12-15 (user): "Targeting depth not fixed" - snapshot snap-194442-01 (ring on a barrel). Also: hold-A fast-forward should not act in the opening intro, the loading cauldron or the main menu. Both reworked: PLAYTEST-8e.
