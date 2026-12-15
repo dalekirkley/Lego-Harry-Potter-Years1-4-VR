@@ -29,6 +29,7 @@
 #include "core/config.h"
 #include "diagnostics/log.h"
 #include "render/tabletop.h"
+#include "render/target_ring.h"
 
 namespace lhpvr::hud_panel {
 namespace {
@@ -69,6 +70,7 @@ DPUP_t g_dpup = nullptr;
 DIPUP_t g_dipup = nullptr;
 
 bool g_on = false;
+bool g_dipHooked = false;  // DrawIndexedPrimitive is ours (target_ring then rides on it)
 bool g_flag = true;  // hud.panel, read once per frame
 bool g_show = true;  // hud.panel_show (BUG-019 test: capture the HUD but do not show the panel)
 IDirect3DDevice9* g_dev = nullptr;
@@ -220,7 +222,10 @@ HRESULT STDMETHODCALLTYPE HDP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT s, U
     return Route([&] { return g_dp(d, t, s, c); });
 }
 HRESULT STDMETHODCALLTYPE HDIP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT b, UINT mi, UINT nv, UINT si, UINT c) {
-    return Route([&] { return g_dip(d, t, b, mi, nv, si, c); });
+    target_ring::BeforeIndexedDraw(d, c);  // BUG-018: the spell-target ring at its target's depth
+    const HRESULT hr = Route([&] { return g_dip(d, t, b, mi, nv, si, c); });
+    target_ring::AfterIndexedDraw(d);
+    return hr;
 }
 HRESULT STDMETHODCALLTYPE HDPUP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT c, const void* p, UINT st) {
     return Route([&] { return g_dpup(d, t, c, p, st); });
@@ -235,6 +240,8 @@ bool Hook(void** vt, int slot, void* detour, void** orig) {
 }
 
 }  // namespace
+
+bool OwnsIndexedDraw() { return g_dipHooked; }
 
 void NoteVertexShader(const unsigned long* code, IDirect3DVertexShader9* vs) {
     if (!vs || !code || !IsHudShader(reinterpret_cast<const DWORD*>(code))) return;
@@ -294,7 +301,8 @@ void Install(IDirect3DDevice9* dev, bool deviceIsEx, bool reconInstalled) {
     n += Hook(vt, 57, reinterpret_cast<void*>(&HSetRS), reinterpret_cast<void**>(&g_setRS));
     n += Hook(vt, 47, reinterpret_cast<void*>(&HSetVP), reinterpret_cast<void**>(&g_setVP));
     n += Hook(vt, 81, reinterpret_cast<void*>(&HDP), reinterpret_cast<void**>(&g_dp));
-    n += Hook(vt, 82, reinterpret_cast<void*>(&HDIP), reinterpret_cast<void**>(&g_dip));
+    g_dipHooked = Hook(vt, 82, reinterpret_cast<void*>(&HDIP), reinterpret_cast<void**>(&g_dip));
+    n += g_dipHooked;
     n += Hook(vt, 83, reinterpret_cast<void*>(&HDPUP), reinterpret_cast<void**>(&g_dpup));
     n += Hook(vt, 84, reinterpret_cast<void*>(&HDIPUP), reinterpret_cast<void**>(&g_dipup));
     g_on = n == 8;

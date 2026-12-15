@@ -16,10 +16,12 @@
 #include <vector>
 
 #include "core/entry.h"
+#include "core/config.h"
 #include "diagnostics/log.h"
 #include "diagnostics/watch.h"
 #include "render/ctab.h"
 #include "render/motion_blur.h"
+#include "render/target_ring.h"
 
 namespace lhpvr::recon {
 namespace {
@@ -117,15 +119,108 @@ void OnDraw(const char* kind, UINT count) {
     }
 }
 
+int CurrentShaderId() {
+    if (!g_currentVS) return -1;
+    std::lock_guard<std::mutex> lock(g_mutex);
+    auto it = g_shaders.find(g_currentVS);
+    return it != g_shaders.end() ? it->second.id : -1;
+}
+
+// BUG-018 test: dev.skip_draw_from..dev.skip_draw_to hides that range of draws (by number within the frame).
+bool SkipThisDraw() {
+    const int from = live_config::Get()->GetInt("dev.skip_draw_from");
+    const int to = live_config::Get()->GetInt("dev.skip_draw_to");
+    if (from <= 0 || to < from) return false;
+    if (g_dumping && g_dump && static_cast<int>(g_drawsThisFrame) >= from && static_cast<int>(g_drawsThisFrame) <= to)
+        fprintf(g_dump, "    (skipped by dev.skip_draw)\n");
+    return static_cast<int>(g_drawsThisFrame) >= from && static_cast<int>(g_drawsThisFrame) <= to;
+}
+
+// BUG-018: for draws whose vertices are already in world space (shaders with
+// viewProj but no world matrix), write the first vertex positions (read-only).
+void DumpWorldVerts(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT start, UINT count) {
+    IDirect3DVertexBuffer9* vb = nullptr;
+    UINT off = 0, stride = 0;
+    if (FAILED(d->GetStreamSource(0, &vb, &off, &stride)) || !vb) return;
+    const UINT verts = t == D3DPT_TRIANGLELIST ? count * 3 : t == D3DPT_TRIANGLESTRIP ? count + 2 : count + 1;
+    const UINT n = verts < 600 ? verts : 600;
+    void* p = nullptr;
+    if (stride >= 12 && SUCCEEDED(vb->Lock(off + start * stride, n * stride, &p, D3DLOCK_READONLY)) && p) {
+        fprintf(g_dump, "    verts (type %d, stride %u, %u total):", static_cast<int>(t), stride, verts);
+        for (UINT i = 0; i < n; ++i) {
+            const float* v = reinterpret_cast<const float*>(static_cast<const char*>(p) + i * stride);
+            fprintf(g_dump, " (%.3f %.3f %.3f)", v[0], v[1], v[2]);
+        }
+        fprintf(g_dump, "\n");
+        vb->Unlock();
+    } else {
+        fprintf(g_dump, "    verts: could not read (stride %u)\n", stride);
+    }
+    vb->Release();
+}
+
 HRESULT STDMETHODCALLTYPE HookDraw(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT start, UINT count) {
     OnDraw("DP", count);
+    int id = -1;
+    if (g_currentVS) {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        auto it = g_shaders.find(g_currentVS);
+        if (it != g_shaders.end()) id = it->second.id;
+    }
+    if (SkipThisDraw()) return S_OK;
+    const bool fx = id == 2 || id == 3 || id == 12;
+    if (fx && g_dumping && g_dump) DumpWorldVerts(d, t, start, count);
+    // BUG-018 test: dev.skip_fx = N skips world-space effect draws with N triangles (-1 = all)
+    if (fx) {
+        const int skip = live_config::Get()->GetInt("dev.skip_fx");
+        if (skip == -1 || (skip > 0 && static_cast<UINT>(skip) == count)) return S_OK;
+    }
     return g_realDraw(d, t, start, count);
 }
 
 HRESULT STDMETHODCALLTYPE HookDrawIndexed(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT base, UINT minIdx, UINT nv,
                                           UINT start, UINT count) {
     OnDraw("DIP", count);
-    return g_realDrawIndexed(d, t, base, minIdx, nv, start, count);
+    if (SkipThisDraw()) return S_OK;
+    const int id = CurrentShaderId();
+    const int skipShader = live_config::Get()->GetInt("dev.skip_shader");
+    if (skipShader > 0 && id == skipShader) return S_OK;
+    if (g_dumping && g_dump && (id == 115 || id == 83 || id == 351)) {
+        // BUG-018: model-space points of the target-ring candidates (vertex buffer, read-only).
+        IDirect3DVertexBuffer9* vb = nullptr;
+        UINT off = 0, stride = 0;
+        if (SUCCEEDED(d->GetStreamSource(0, &vb, &off, &stride)) && vb) {
+            const UINT n = nv < 64 ? nv : 64;
+            void* p = nullptr;
+            if (stride >= 12 && SUCCEEDED(vb->Lock(off + (base + minIdx) * stride, n * stride, &p, D3DLOCK_READONLY)) && p) {
+                fprintf(g_dump, "    model verts (stride %u, %u used):", stride, nv);
+                for (UINT i = 0; i < n; ++i) {
+                    const float* v = reinterpret_cast<const float*>(static_cast<const char*>(p) + i * stride);
+                    fprintf(g_dump, " (%.3f %.3f %.3f)", v[0], v[1], v[2]);
+                }
+                fprintf(g_dump, "\n");
+                vb->Unlock();
+            }
+            vb->Release();
+        }
+        IDirect3DVertexDeclaration9* decl = nullptr;
+        if (SUCCEEDED(d->GetVertexDeclaration(&decl)) && decl) {
+            D3DVERTEXELEMENT9 el[MAXD3DDECLLENGTH + 1];
+            UINT ne = 0;
+            if (SUCCEEDED(decl->GetDeclaration(el, &ne))) {
+                fprintf(g_dump, "    decl:");
+                for (UINT i = 0; i < ne && el[i].Stream != 0xFF; ++i)
+                    fprintf(g_dump, " [s%u off%u type%u usage%u/%u]", el[i].Stream, el[i].Offset, el[i].Type,
+                            el[i].Usage, el[i].UsageIndex);
+                fprintf(g_dump, "\n");
+            }
+            decl->Release();
+        }
+    }
+    target_ring::BeforeIndexedDraw(d, count);
+    const HRESULT hr = g_realDrawIndexed(d, t, base, minIdx, nv, start, count);
+    target_ring::AfterIndexedDraw(d);
+    return hr;
 }
 
 // Render state the portal/stencil questions need (BUG-015): logged only
@@ -166,19 +261,37 @@ HRESULT STDMETHODCALLTYPE HookSetRS(IDirect3DDevice9* d, D3DRENDERSTATETYPE s, D
         if (const char* n = StateName(s)) fprintf(g_dump, "  rs %s = %lu\n", n, v);
     return g_realSetRS(d, s, v);
 }
+IDirect3DSurface9* g_wiped[8] = {};
+int g_wipedCount = 0;
 HRESULT STDMETHODCALLTYPE HookSetRT(IDirect3DDevice9* d, DWORD i, IDirect3DSurface9* rt) {
     if (g_dumping && g_dump) {
         D3DSURFACE_DESC desc{};
         if (rt) rt->GetDesc(&desc);
         fprintf(g_dump, "  RT%lu = %p (%ux%u fmt %d)\n", i, static_cast<void*>(rt), desc.Width, desc.Height, desc.Format);
     }
-    return g_realSetRT(d, i, rt);
+    const HRESULT hr = g_realSetRT(d, i, rt);
+    // BUG-018 test: while draws are being hidden, wipe each large picture to pink the
+    // first time it is used in a frame, so hidden draws don't leave last frame's image.
+    if (i == 0 && rt && SUCCEEDED(hr) && live_config::Get()->GetInt("dev.skip_draw_from") > 0) {
+        D3DSURFACE_DESC desc{};
+        rt->GetDesc(&desc);
+        if (desc.Width >= 1024 && desc.Height < 4096) {
+            bool seen = false;
+            for (int k = 0; k < g_wipedCount; ++k) seen = seen || g_wiped[k] == rt;
+            if (!seen && g_wipedCount < 8) {
+                g_wiped[g_wipedCount++] = rt;
+                g_realClear(d, 0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_XRGB(255, 0, 255), 1.0f, 0);
+            }
+        }
+    }
+    return hr;
 }
 HRESULT STDMETHODCALLTYPE HookSetDS(IDirect3DDevice9* d, IDirect3DSurface9* ds) {
     if (g_dumping && g_dump) fprintf(g_dump, "  DS = %p\n", static_cast<void*>(ds));
     return g_realSetDS(d, ds);
 }
 HRESULT STDMETHODCALLTYPE HookClear(IDirect3DDevice9* d, DWORD n, const D3DRECT* r, DWORD flags, D3DCOLOR c, float z, DWORD st) {
+    target_ring::NoteClear(n, flags);
     if (g_dumping && g_dump) fprintf(g_dump, "  CLEAR flags %lu rects %lu color %08lX z %.2f stencil %lu\n", flags, n, c, z, st);
     return g_realClear(d, n, r, flags, c, z, st);
 }
@@ -377,6 +490,7 @@ void OnPresent() {
     ++g_frame;
     if (g_dumping) FinishDump();
     g_drawsThisFrame = 0;
+    g_wipedCount = 0;
     watch::OnPresent();
     if (g_frame % 30 != 0) return;
     const std::wstring watchTrigger = ModFile(L"lhpvr_watch");

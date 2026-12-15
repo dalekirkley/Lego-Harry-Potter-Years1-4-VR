@@ -68,6 +68,7 @@ add_library(lhpvr_d3d9 SHARED
   src/render/recon.cpp
   src/render/portraits.cpp
   src/render/motion_blur.cpp
+  src/render/target_ring.cpp
   src/render/vignette.cpp
   src/render/osd.cpp
   src/render/game_font.cpp

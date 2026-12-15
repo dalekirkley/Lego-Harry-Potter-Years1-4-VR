@@ -38,6 +38,7 @@
 #include "game/collision_guard.h"
 #include "render/shader_pairs.h"
 #include "render/motion_blur.h"
+#include "render/target_ring.h"
 #include "render/recon.h"
 #include "render/portraits.h"
 #include "render/tabletop.h"
@@ -232,6 +233,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDirect3DDevice9* dev, const RECT* src, co
     lhpvr::camera_hook::OnPresent();
     lap();
     lhpvr::motion_blur::OnPresent();
+    lhpvr::target_ring::OnPresent();
     lhpvr::shader_pairs::OnPresent();
     lap();
     lhpvr::tabletop::OnPresent();
@@ -467,6 +469,8 @@ HRESULT STDMETHODCALLTYPE HookCreateDevice(IDirect3D9* d3d, UINT adapter, D3DDEV
         }
         lhpvr::hitch_probe::Install(*out, g_reconInstalled);
         lhpvr::hud_panel::Install(*out, g_deviceIsEx, g_reconInstalled);
+        lhpvr::target_ring::Install(*out, g_reconInstalled,
+                                    g_reconInstalled || lhpvr::hud_panel::OwnsIndexedDraw());
         lhpvr::ex_survey::Install(*out);
         lhpvr::shader_pairs::Install();
         lhpvr::crash_log::Install();

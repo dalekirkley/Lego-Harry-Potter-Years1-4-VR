@@ -11,6 +11,7 @@
 #include "core/config.h"
 #include "diagnostics/log.h"
 #include "render/tabletop.h"
+#include "render/target_ring.h"
 
 namespace lhpvr::motion_blur {
 namespace {
@@ -43,6 +44,7 @@ void WriteTransposed(float* rows, const float* view) {
 
 HRESULT STDMETHODCALLTYPE HookSetVSConstF(IDirect3DDevice9* d, UINT start, const float* data, UINT count) {
     if (const Tap tap = g_tap.load()) tap(start, data, count);
+    data = target_ring::OnUpload(start, data, count);  // BUG-018: spell-target ring at its target's depth
     if (data && start <= kPrevViewReg && start + count >= kPrevViewReg + 3) ++g_uploads;
     if (data && g_haveThis && g_havePrev && start <= kPrevViewReg && start + count >= kPrevViewReg + 3 &&
         tabletop::Active() && live_config::Get()->GetBool("render.no_motion_blur")) {
