@@ -9,7 +9,7 @@ I tell Claude Code what I want, playtest, and direct the final user experience, 
 There are two ways to see the game:
 
 - **Game camera view** (the default): you sit where the game's own camera is and see the world in 3D around you. The camera moves as it does on a flat screen; your head can look and lean around it.
-- **Table view**: the world is a LEGO diorama on a table in front of you, and you watch Harry from above.
+- **Table view**: the world is a LEGO diorama on a table in front of you, and you watch Harry from above. This is not ideal, as it can put your view outside boundaries and break a lot of the immersion, but its a fun option nonetheless.
 
 You play with motion controllers that work as a gamepad. Cutscenes, menus and scripted events play on a flat 16:9 screen in VR.
 
