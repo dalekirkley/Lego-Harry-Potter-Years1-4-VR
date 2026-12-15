@@ -142,10 +142,7 @@ void TableAdjust(FearVrInputState& s) {
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
     if (!held) {
-        if (active && changed) {
-            if (tabletop::GameViewActive()) tabletop::SaveFade();
-            else tabletop::SaveAdjust();
-        }
+        if (active && changed && !tabletop::GameViewActive()) tabletop::SaveAdjust();
         active = changed = false;
         return;
     }
@@ -165,17 +162,8 @@ void TableAdjust(FearVrInputState& s) {
     bool hit = false;
     const bool gameView = tabletop::GameViewActive();
     if (gameView) {
-        // game-camera view: right stick up/down = size of the clear window
-        // (x1.6 per second), left/right = softness of its edge (0.2 per second)
-        tabletop::ShowFadeValues();
-        if (rx != 0.0f || ry != 0.0f) {
-            hit = tabletop::AdjustFade(std::exp(ry * 0.47f * dt), rx * 0.2f * dt);
-            changed = true;
-        }
-        if (ly != 0.0f) {  // left stick up/down: supersampling, 0.5 per second
-            hit |= tabletop::AdjustSupersampling(ly * 0.5f * dt);
-            changed = true;
-        }
+        // game-camera view: nothing to adjust with the grip any more - view box
+        // and supersampling are in the pause menu's VR Options (D-038/D-040)
     } else if (rx != 0.0f || ry != 0.0f || ly != 0.0f) {
         hit = tabletop::Adjust(ry * 0.25f * dt,            // 25 cm/s
                                -rx * 30.0f * dt,           // 30 deg/s
@@ -184,9 +172,10 @@ void TableAdjust(FearVrInputState& s) {
     }
     const bool click = (s.buttons & FEARVR_IB_RIGHT_STICK) != 0;
     if (click && !clickWas) {
-        if (gameView) tabletop::ResetFade();
-        else tabletop::ResetAdjust();
-        changed = true;
+        if (!gameView) {
+            tabletop::ResetAdjust();
+            changed = true;
+        }
         xr_bridge::Haptic(FEARVR_HAND_MASK_LEFT | FEARVR_HAND_MASK_RIGHT, 0.5f, 0.15f);
     }
     clickWas = click;

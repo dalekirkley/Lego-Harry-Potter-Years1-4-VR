@@ -32,3 +32,4 @@ User: "seems good". Log (07:33–07:43): headset session, the headset program fo
 Follow-up (user): item 7 - hearts and faces "follow correctly" (on the panel). New: "a slight camera shake in the right eye view" -> BUG-019.
 Follow-up (user, 2026-12-14): item 12 - nothing else stuck to the face ("didn't see anything"). Still open: item 6 (size/distance), item 11 (BUG-018 snapshot).
 Follow-up (user, 2026-12-14): item 6 - HUD "seems fine" (size/distance OK). Only item 11 (BUG-018 snapshot) still open.
+Follow-up (user, 2026-12-14): item 11 - snapshots taken (snap-160217-01, snap-160220-02); the old WINDOW/EDGE/SS readout covered part of the picture (readout removed, D-040). Target-ring analysis for BUG-018 pending.

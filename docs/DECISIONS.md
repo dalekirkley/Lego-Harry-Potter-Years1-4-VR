@@ -250,3 +250,6 @@ Notes: supersampling applies to the headset at once, but the game's own picture 
 
 ## D-039 — No first-person view, ever (2026-12-14)
 **Decision (user):** "I don't think a first person view will ever work, lose that." Phase 2 (first-person: head on the character, wand hands, gesture casting, IK) is dropped, not deferred. Replaces the "revisit as Phase 2" notes in D-001 and the wand-pointer decision. Tabletop is the whole mod; after Stage 10 the work is polish and bugs only.
+
+## D-040 — Grip adjustments in the game-camera view removed (2026-12-14)
+**Decision (user):** the old adjust-grip readout (WINDOW / EDGE / SS) "needs to be removed" now that VR Options covers it. In the game-camera view the adjust grip no longer changes anything and shows no readout; only grip + left-stick click (snapshot) remains. In the free table view the grip still moves, turns and scales the table. Edge softness (`play.outside_view_fade_width`) is now only in lhpvr.ini.
