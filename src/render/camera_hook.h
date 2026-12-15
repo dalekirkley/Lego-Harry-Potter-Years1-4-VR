@@ -14,6 +14,7 @@ bool Install();
 void Snapshot();       // verifies the code signature first; false = not hooked (logged)
 bool Installed();
 bool GameLens(float& fovV, float& hOverW);  // the game's own lens (vertical FOV, height/width), before the headset's
+bool UsedLens(float& fovV, float& hOverW);  // the lens the main camera last had (the headset's while in VR)
 unsigned CallsLastFrame();
 unsigned CamerasLastFrame();  // distinct camera objects seen last frame
 // Camera count per frame once it has been steady for half a second (0 = not yet).

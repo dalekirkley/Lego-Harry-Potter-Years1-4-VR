@@ -124,11 +124,21 @@ void FakeRequest(FearVrRenderRequest& out) {
     out.frameId = FakeTick();
     // dev.fake_head_x: move the pretend head sideways (metres), live
     const float hx = static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_x"));
+    // dev.fake_head_yaw / _pitch: turn the pretend head (degrees, live; positive = left / up)
+    const float yaw = static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_yaw")) * 0.0174533f;
+    const float pitch = static_cast<float>(live_config::Get()->GetFloat("dev.fake_head_pitch")) * 0.0174533f;
+    const float cy = std::cos(yaw * 0.5f), sy = std::sin(yaw * 0.5f), cp = std::cos(pitch * 0.5f), sp = std::sin(pitch * 0.5f);
     for (int e = 0; e < 2; ++e) {
         FearVrEyeView& v = out.eye[e];
-        v.pose.px = (e == 0 ? -0.032f : 0.032f) + hx;
+        const float ex = e == 0 ? -0.032f : 0.032f;
+        v.pose.px = ex * std::cos(yaw) + hx;
+        v.pose.pz = -ex * std::sin(yaw);
         v.pose.py = 1.0f;
-        v.pose.qw = 1.0f;
+        // yaw about Y, then pitch about the head's X: q = qYaw * qPitch
+        v.pose.qw = cy * cp;
+        v.pose.qx = cy * sp;
+        v.pose.qy = sy * cp;
+        v.pose.qz = -sy * sp;
         v.fov.angleLeft = -0.9f, v.fov.angleRight = 0.9f, v.fov.angleUp = 0.9f, v.fov.angleDown = -0.9f;
     }
     out.flags = FEARVR_RF_VALID;

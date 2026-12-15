@@ -13,3 +13,4 @@ Setup: nothing to change; Claude runs the switch in item 7. If you feel warm, sw
 9. Next time a story cutscene plays (one you have seen), hold A. Does it still fast-forward?
 
 Results:
+- 2026-12-15 (user): items 1-6 yes (intro, menus and loading cauldron at normal speed with A held; counters fine; ring on Harry and on items). Item 7: "Whatever the final state was was the best" (final state = fix on; log: rings moved 1.0 -> 4.6-4.7 in the on periods). Item 8: "The ring follows headset movement, which we do not want to do, same with the green "selected" rings." Item 9: not tested.

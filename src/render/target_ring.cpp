@@ -10,6 +10,7 @@
 
 #include "core/config.h"
 #include "diagnostics/log.h"
+#include "render/camera_hook.h"
 #include "render/tabletop.h"
 
 namespace lhpvr::target_ring {
@@ -47,6 +48,8 @@ bool g_hudLayer = false;  // after this frame's depth-only clear
 bool g_stereo = false;    // this frame is a headset eye (and the flag is on)
 bool g_flagRead = false;
 float g_view[12] = {};    // latest vs_view rows
+float g_prevView[12] = {};  // the view the previous frame ended with (the other eye's, in VR)
+bool g_prevViewOk = false, g_viewThisFrame = false;
 bool g_haveView = false;
 float g_vp[16];           // this frame's scene view-projection (rows)
 bool g_haveVP = false;
@@ -80,7 +83,7 @@ struct ProbeSet {
 };
 
 struct EyeRing {
-    float cam[3], ring[3];
+    float ring[3];  // direction from the game camera to this eye's ring
     double ms = -1e9;
 };
 
@@ -90,11 +93,10 @@ struct Track {
     float spin = 0, scale = 0, dir[3] = {};
     double ms = -1e9;              // last drawn
     unsigned frame = 0;            // frame it was last matched in
+    int still = 0;                 // frames in a row without turning
     int spins = 0;                 // frames in a row it turned by a ring's step, the same way round
     float lastStep = 0;            // signed turn last frame
     EyeRing eye[2];
-    float dCam[2][3] = {}, dRing[2][3] = {};  // other eye minus this eye, from the last paired draw
-    bool haveDelta[2] = {};
     float lineC[3] = {}, lineDir[3] = {}, d0 = 0;  // shared line of sight (last draw)
     double lineMs = -1e9;
     float dist = 0;                // smoothed distance along the line (0: none yet)
@@ -197,7 +199,11 @@ Track* MatchTrack(float spin, float scale, const float dir[3], double now, bool 
         const float step = SignedStep(spin, best->spin);
         const bool turned = std::fabs(step) >= kMinStep && std::fabs(step) <= kMaxStep &&
                             (best->lastStep == 0 || (step > 0) == (best->lastStep > 0));
-        best->spins = turned ? best->spins + 1 : (best->spins >= kSpinFrames ? best->spins : 0);
+        // A ring turns every frame; a square that stops turning for 3 frames (e.g. a still
+        // piece of the spell-charge meter that matched a ring passing through the same
+        // angle) is no longer taken for a ring.
+        best->still = turned ? 0 : best->still + 1;
+        best->spins = turned ? best->spins + 1 : (best->spins >= kSpinFrames && best->still < 3 ? best->spins : 0);
         best->lastStep = step;
     }
     if (!best && spinning) {  // a new candidate ring: the oldest slot
@@ -211,12 +217,12 @@ Track* MatchTrack(float spin, float scale, const float dir[3], double now, bool 
         if (!best) return nullptr;
         best->used = true;
         best->spins = 1;
+        best->still = 0;
         best->lastStep = 0;
         best->dist = 0;
         best->surfaceMs = -1e9;
         best->lineMs = -1e9;
         best->eye[0].ms = best->eye[1].ms = -1e9;
-        best->haveDelta[0] = best->haveDelta[1] = false;
         for (ProbeSet& p : best->probe)
             for (bool& b : p.issued) b = false;
     }
@@ -230,34 +236,49 @@ Track* MatchTrack(float spin, float scale, const float dir[3], double now, bool 
 // Ring `tr` is being drawn (eye `eye`, game matrix g_orig): fill g_fixed with it moved
 // to its target. False: leave it as the game drew it.
 bool Place(Track& tr, int eye, double now) {
-    float cam[3];
-    CameraPos(cam);
     const float t[3] = {g_orig[3], g_orig[7], g_orig[11]};
+    // The game places its markers from its own camera: at the target's spot on its flat
+    // screen, ~1 unit in front of that camera (measured 2026-12-15 with the pretend head
+    // turned and moved: the ring's direction from the game camera stayed put, both eyes
+    // alike). So the target lies on the line from the game camera through the ring, and
+    // the head plays no part (in the table view the head is far from the game camera).
+    float gcam[16];
+    if (!camera_hook::MainCameraWorld(gcam)) return false;
+    const float gc[3] = {gcam[12], gcam[13], gcam[14]};
+    const float rel[3] = {t[0] - gc[0], t[1] - gc[1], t[2] - gc[2]};
+    const float d0 = std::sqrt(rel[0] * rel[0] + rel[1] * rel[1] + rel[2] * rel[2]);
+    if (d0 < 1e-3f) return false;
+    // How the game got there (fitted 2026-12-15: 700 ring draws at 9 head poses all point
+    // at one spot within 0.3 degrees): it finds the target's spot on screen with the
+    // camera of the PREVIOUS frame (in the headset: the other eye, with the headset's
+    // lens), then draws the ring at that spot in front of its own camera through its own,
+    // narrower lens. Undo that: ring -> screen spot (game lens) -> direction from the
+    // previous frame's eye (headset lens). Without a headset lens both lenses are the
+    // game's and the line is simply game camera -> ring.
+    float mc[3], dir[3];
+    float gfov = 0, ghw = 0, efov = 0, ehw = 0;
+    const float w[3] = {gcam[0] * rel[0] + gcam[1] * rel[1] + gcam[2] * rel[2],
+                        gcam[4] * rel[0] + gcam[5] * rel[1] + gcam[6] * rel[2],
+                        gcam[8] * rel[0] + gcam[9] * rel[1] + gcam[10] * rel[2]};
+    if (w[2] > 0.05f && g_prevViewOk && camera_hook::GameLens(gfov, ghw) && camera_hook::UsedLens(efov, ehw) &&
+        gfov > 0.05f && ghw > 0.05f && efov > 0.05f && ehw > 0.05f) {
+        const float gty = std::tan(0.5f * gfov), etY = std::tan(0.5f * efov);
+        const float de[3] = {w[0] / w[2] * (etY / ehw) / (gty / ghw), w[1] / w[2] * etY / gty, 1.0f};
+        const float* V = g_prevView;  // rows: view axes in the world, translation in [3]
+        for (int j = 0; j < 3; ++j) {
+            mc[j] = -(V[0 * 4 + j] * V[0 * 4 + 3] + V[1 * 4 + j] * V[1 * 4 + 3] + V[2 * 4 + j] * V[2 * 4 + 3]);
+            dir[j] = V[0 * 4 + j] * de[0] + V[1 * 4 + j] * de[1] + V[2 * 4 + j] * de[2];
+        }
+    } else {
+        memcpy(mc, gc, sizeof(mc));
+        memcpy(dir, rel, sizeof(dir));
+    }
+    const float dn = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+    if (dn < 1e-4f) return false;
+    for (float& v : dir) v /= dn;
     EyeRing& me = tr.eye[eye];
-    memcpy(me.cam, cam, sizeof(cam));
-    memcpy(me.ring, t, sizeof(t));
+    memcpy(me.ring, dir, sizeof(dir));
     me.ms = now;
-    // One line of sight for both eyes: from between the eyes through between their rings
-    // (the game's per-eye rings are not on lines to the target from each eye).
-    // If the other eye's draw is stale (a hitch), use how far apart the eyes were last time.
-    float mc[3], mr[3];
-    const EyeRing& other = tr.eye[1 - eye];
-    const bool paired = now - other.ms < 60;
-    if (paired) {
-        for (int i = 0; i < 3; ++i) tr.dCam[eye][i] = other.cam[i] - cam[i], tr.dRing[eye][i] = other.ring[i] - t[i];
-        tr.haveDelta[eye] = true;
-    }
-    const bool fromDelta = !paired && tr.haveDelta[eye];
-    for (int i = 0; i < 3; ++i) {
-        const float oc = paired ? other.cam[i] : cam[i] + tr.dCam[eye][i];
-        const float orr = paired ? other.ring[i] : t[i] + tr.dRing[eye][i];
-        mc[i] = paired || fromDelta ? (cam[i] + oc) * 0.5f : cam[i];
-        mr[i] = paired || fromDelta ? (t[i] + orr) * 0.5f : t[i];
-    }
-    float dir[3] = {mr[0] - mc[0], mr[1] - mc[1], mr[2] - mc[2]};
-    const float d0 = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
-    if (d0 < 1e-4f) return false;
-    for (float& v : dir) v /= d0;
     memcpy(tr.lineC, mc, sizeof(mc));
     memcpy(tr.lineDir, dir, sizeof(dir));
     tr.d0 = d0, tr.lineMs = now;
@@ -277,35 +298,36 @@ bool Place(Track& tr, int eye, double now) {
         }
     }
     if (target > 0) tr.dist = tr.dist > 0 ? tr.dist + (target - tr.dist) * 0.25f : target;  // glide, ~30 ms
-    if (!paired && !fromDelta) return false;  // one eye alone: its line of sight is off (wait for the other)
     if (DebugLine())
-        LOG_I("target_ring debug: ring %d eye %d paired %d scale %.3f, %.3f from the cameras' middle, %s %.3f, using %.3f",
-              static_cast<int>(&tr - g_tracks), eye, paired ? 1 : 0, Scale(g_orig), d0, how, target, tr.dist);
+        LOG_I("target_ring debug: ring %d eye %d scale %.3f, %.3f from the game camera %.3f %.3f %.3f; %s %.3f, using %.3f "
+              "-> at %.3f %.3f %.3f",
+              static_cast<int>(&tr - g_tracks), eye, Scale(g_orig), d0, gc[0], gc[1], gc[2], how, target, tr.dist,
+              mc[0] + dir[0] * tr.dist, mc[1] + dir[1] * tr.dist, mc[2] + dir[2] * tr.dist);
     if (tr.dist <= 0) return false;  // nothing found since the ring appeared
-    // Shared point on the line; this eye's ring enlarged so it covers the same angle.
+    // On the line at the target, the size it has for the game camera there, turned from
+    // facing the game camera to facing this eye (the same turn for both eyes).
     float q[3];
     for (int i = 0; i < 3; ++i) q[i] = mc[i] + dir[i] * tr.dist;
-    const float qx = q[0] - cam[0], qy = q[1] - cam[1], qz = q[2] - cam[2];
-    const float tx = t[0] - cam[0], ty = t[1] - cam[1], tz = t[2] - cam[2];
-    const float k = std::sqrt(qx * qx + qy * qy + qz * qz) / std::fmax(1e-4f, std::sqrt(tx * tx + ty * ty + tz * tz));
+    // same angle the ring covers for the game camera, at the target's distance from this eye
+    float cam[3];
+    CameraPos(cam);
+    const float k = std::sqrt((q[0] - cam[0]) * (q[0] - cam[0]) + (q[1] - cam[1]) * (q[1] - cam[1]) +
+                              (q[2] - cam[2]) * (q[2] - cam[2])) / d0;
+    float turn[3][3];  // eye axes (world) times game-camera axes: Reye^T * Rgame
+    for (int a = 0; a < 3; ++a)
+        for (int b = 0; b < 3; ++b)
+            turn[a][b] = g_view[0 * 4 + a] * gcam[0 * 4 + b] + g_view[1 * 4 + a] * gcam[1 * 4 + b] +
+                         g_view[2 * 4 + a] * gcam[2 * 4 + b];
+    const bool face = live_config::Get()->GetBool("render.target_ring_face_eye");
     for (int r = 0; r < 3; ++r) {
-        for (int c = 0; c < 3; ++c) g_fixed[r * 4 + c] = g_orig[r * 4 + c] * k;
+        for (int c = 0; c < 3; ++c) {
+            const float m = face ? turn[r][0] * g_orig[0 * 4 + c] + turn[r][1] * g_orig[1 * 4 + c] + turn[r][2] * g_orig[2 * 4 + c]
+                                 : g_orig[r * 4 + c];
+            g_fixed[r * 4 + c] = m * k;
+        }
         g_fixed[r * 4 + 3] = q[r];
     }
     g_lastFrom = d0, g_lastTo = tr.dist;
-    if (DebugLine()) {
-        auto clip = [&](const float* m, const float* p, float* o) {
-            for (int r = 0; r < 4; ++r) o[r] = m[r * 4] * p[0] + m[r * 4 + 1] * p[1] + m[r * 4 + 2] * p[2] + m[r * 4 + 3];
-        };
-        float a[4], b[4], c[4];
-        clip(g_hudVP, q, a);
-        clip(g_vp, q, b);
-        clip(g_hudVP, t, c);
-        LOG_I("target_ring debug: eye %d cam %.4f %.4f %.4f; moved ring screen x %.4f (HUD-layer projection) %.4f (3D "
-              "projection), game's ring %.4f; HUD c0 %.4f %.4f %.4f %.4f / 3D c0 %.4f %.4f %.4f %.4f",
-              eye, cam[0], cam[1], cam[2], a[0] / a[3], b[0] / b[3], c[0] / c[3], g_hudVP[0], g_hudVP[1], g_hudVP[2],
-              g_hudVP[3], g_vp[0], g_vp[1], g_vp[2], g_vp[3]);
-    }
     return true;
 }
 
@@ -474,6 +496,7 @@ const float* OnUpload(UINT start, const float* data, UINT count) {
     if (!g_stereo) return data;
     if (start <= kViewReg && start + count >= kViewReg + 3) {
         memcpy(g_view, data + (kViewReg - start) * 4, sizeof(g_view));
+        g_viewThisFrame = true;
         g_haveView = true;
     }
     if (!g_hudLayer && start <= kViewProjReg && start + count >= kViewProjReg + 4) {
@@ -558,6 +581,9 @@ void OnPresent() {
     const bool on = live_config::Get()->GetBool("dev.ring_log");
     if (on && !g_debugOn) g_debugLines = 0;
     g_debugOn = on;
+    g_prevViewOk = g_viewThisFrame;
+    if (g_viewThisFrame) memcpy(g_prevView, g_view, sizeof(g_view));
+    g_viewThisFrame = false;
     g_hudLayer = false;
     g_flagRead = false;
     g_objects = 0;

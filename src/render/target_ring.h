@@ -9,12 +9,15 @@
 // one point about 1 unit away while the target is 2..6 away, so the ring floats.
 // In headset frames, a HUD-layer flat square (2 triangles) of ring size that has
 // spun steadily for 6 frames is followed as a ring (the level-start counters do not
-// spin). Its depth is measured on the GPU: just before the HUD-layer clear, small
-// invisible squares along its line of sight (from between the eyes through between
-// the two rings) are depth-tested against the scene with occlusion queries; the
-// first hidden one is the visible surface under the ring's centre, scenery
-// included. That draw is then moved to that distance on the line, enlarged to cover
-// the same angle, so both eyes see it on the target. The distance glides (~30 ms)
+// spin; a square that stops turning is dropped). Its line of sight is rebuilt the
+// way the game made it (D-044): the game finds the target's screen spot with the
+// previous frame's camera (the other eye, headset lens) and draws the ring at that
+// spot in front of its own camera through its own narrower lens; undoing that gives
+// the line from the previous eye through the target, whatever the head does. The
+// depth on that line is measured on the GPU: just before the HUD-layer clear, small
+// invisible squares along it are depth-tested against the scene with occlusion
+// queries; the first hidden one is the visible surface, scenery included. That draw is then moved to that distance on the line, enlarged to cover
+// the same angle and turned to face the eye, so both eyes see it on the target. The distance glides (~30 ms)
 // and is held through short gaps; with no measurement yet, a world object on the
 // line is used, else the ring is left as the game drew it.
 namespace lhpvr::target_ring {

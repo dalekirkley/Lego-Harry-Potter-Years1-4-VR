@@ -104,6 +104,7 @@ constexpr int kFovIdx = 16, kInvAspectIdx = 18;
 // when the headset view stops (menus, flat screen).
 float g_ourFov = 0.0f, g_ourHw = 0.0f, g_gameFov = 0.0f, g_gameHw = 0.0f;
 bool g_haveGameLens = false;
+float g_usedFov = 0.0f, g_usedHw = 0.0f;  // the lens the main camera was last left with
 
 void ApplyLens(const float* cameraWorld, bool want, float fov, float hw) {
     float* cam = const_cast<float*>(cameraWorld);
@@ -125,6 +126,7 @@ void ApplyLens(const float* cameraWorld, bool want, float fov, float hw) {
             cam[kFovIdx] = g_gameFov;
             cam[kInvAspectIdx] = g_gameHw;
         }
+        g_usedFov = cam[kFovIdx], g_usedHw = cam[kInvAspectIdx];
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
 }
@@ -562,6 +564,13 @@ bool Install() {
 }
 
 bool Installed() { return g_installed; }
+bool UsedLens(float& fovV, float& hOverW) {
+    if (!(g_usedFov > 0.0f && g_usedHw > 0.0f)) return false;
+    fovV = g_usedFov;
+    hOverW = g_usedHw;
+    return true;
+}
+
 bool GameLens(float& fovV, float& hOverW) {
     if (!g_haveGameLens) return false;
     fovV = g_gameFov;
