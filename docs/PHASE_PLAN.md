@@ -12,8 +12,8 @@ Mode: agentic | Gate: hard | Stage 8 of 10 (Stage 0 passed 2026-12-08, Stages 1�
 ⬜ Not started   Table grabbing (5T) · wand pointer (6T) · hearts and character faces onto the HUD panel (they are 3D, see Stage 8) · moving the HUD panel with the adjust grip · in-VR settings · better antialiasing: SMAA in the headset program first, DLAA maybe later (D-028; FSR 3 needs DirectX 12, not possible here) · packaging
 ❌ Won't be done   First-person view, physics wand hands, full-body IK — dropped for good (D-039); tabletop is the only view
 ❓ Need from you   Nothing
-🐞 Open bugs   BUG-018 (sev-2): magic selection icon — ring now stays at bigger head turns; needs your check + a snapshot of the green ring (PLAYTEST-8g) · BUG-013 (sev-1): crash in the game's drawing code — safety net, never fired since · BUG-011 (sev-3): cutscene ghosting — same even clock on the flat screen, needs your check  · BUG-008 (sev-2) + BUG-001 (sev-3): judder — fix built, needs your headset check · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8
-▶ Next   You: PLAYTEST-8g (ring at big head turns, green ring snapshot, cinema screen speed, fast-forward; 7 items, about 10 minutes). If it passes, Stage 8 closes.
+🐞 Open bugs   BUG-018 (sev-2): magic selection icon — blue ring confirmed; green ring on objects fixed blind, needs your check + a snapshot (PLAYTEST-8h) · BUG-013 (sev-1): crash in the game's drawing code — safety net, never fired since · BUG-011 (sev-3): cutscene ghosting — same even clock on the flat screen, needs your check  · BUG-008 (sev-2) + BUG-001 (sev-3): judder — fix built, needs your headset check · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8
+▶ Next   You: PLAYTEST-8h (green ring on the barrel + snapshot, cinema screen speed, fast-forward; 6 items, about 10 minutes). If it passes, Stage 8 closes.
 
 ---
 

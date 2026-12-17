@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "render/camera_hook.h"
+#include "render/target_ring.h"
 #include "diagnostics/frame_grab.h"
 
 #include <windows.h>
@@ -125,6 +126,7 @@ void OnPresent(IDirect3DDevice9* device) {
 
 int Snapshot() {
     g_snapWanted = true;
+    target_ring::DebugBurst();  // the rings of that moment, in the log
     return g_snapNo.load() + 1;
 }
 

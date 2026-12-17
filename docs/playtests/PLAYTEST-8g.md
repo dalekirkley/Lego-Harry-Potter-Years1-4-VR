@@ -12,3 +12,4 @@ Snapshot: hold the left grip and click the left stick (you feel a short buzz).
 7. During a story cutscene (one you have seen), hold A. Does it fast-forward?
 
 Results:
+- 2026-12-16 (user): 1 "Blue ring seems fine now". Green ring: "In the leaky cauldron, if I aim and select the barrel the right eye has the green ring in the right place, the left eye does not, hence the depth issue". Other items not reported yet.

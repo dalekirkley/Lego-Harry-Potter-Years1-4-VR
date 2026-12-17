@@ -31,6 +31,7 @@
 #include "render/tabletop.h"
 #include "render/target_ring.h"
 
+
 namespace lhpvr::hud_panel {
 namespace {
 
@@ -159,8 +160,10 @@ Hud Classify() {
 }
 
 template <typename F>
-HRESULT Route(F draw) {
-    switch (Classify()) {
+HRESULT Route(const char* kind, UINT prims, F draw) {
+    const Hud route = Classify();
+    target_ring::NoteHudDraw(kind, prims, static_cast<int>(route));
+    switch (route) {
         case Hud::NotHud:
             if (g_redirected) EndRedirect();
             return draw();
@@ -219,20 +222,20 @@ HRESULT STDMETHODCALLTYPE HSetVP(IDirect3DDevice9* d, const D3DVIEWPORT9* vp) {
     return g_setVP(d, vp);
 }
 HRESULT STDMETHODCALLTYPE HDP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT s, UINT c) {
-    return Route([&] { return g_dp(d, t, s, c); });
+    return Route("DP", c, [&] { return g_dp(d, t, s, c); });
 }
 HRESULT STDMETHODCALLTYPE HDIP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT b, UINT mi, UINT nv, UINT si, UINT c) {
     target_ring::BeforeIndexedDraw(d, c);  // BUG-018: the spell-target ring at its target's depth
-    const HRESULT hr = Route([&] { return g_dip(d, t, b, mi, nv, si, c); });
+    const HRESULT hr = Route("DIP", c, [&] { return g_dip(d, t, b, mi, nv, si, c); });
     target_ring::AfterIndexedDraw(d);
     return hr;
 }
 HRESULT STDMETHODCALLTYPE HDPUP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT c, const void* p, UINT st) {
-    return Route([&] { return g_dpup(d, t, c, p, st); });
+    return Route("DPUP", c, [&] { return g_dpup(d, t, c, p, st); });
 }
 HRESULT STDMETHODCALLTYPE HDIPUP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT mi, UINT nv, UINT c, const void* ix,
                                  D3DFORMAT f, const void* v, UINT st) {
-    return Route([&] { return g_dipup(d, t, mi, nv, c, ix, f, v, st); });
+    return Route("DIPUP", c, [&] { return g_dipup(d, t, mi, nv, c, ix, f, v, st); });
 }
 
 bool Hook(void** vt, int slot, void* detour, void** orig) {

@@ -35,5 +35,8 @@ void AfterIndexedDraw(IDirect3DDevice9* device);
 const float* OnUpload(UINT start, const float* data, UINT count);
 
 void OnPresent();  // frame boundary
+void DebugBurst();
+bool DebugOn();  // dev.ring_log on (or a snapshot was just taken)
+void NoteHudDraw(const char* kind, unsigned prims, int route);  // dev.ring_log: one line per HUD-layer draw  // log every ring of the next 12 frames (called with each snapshot)
 
 }  // namespace lhpvr::target_ring

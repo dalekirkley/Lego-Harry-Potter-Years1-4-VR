@@ -61,6 +61,8 @@ unsigned g_frame = 0;
 // The latest HUD-layer world matrix that could be a ring (checked at the draw).
 bool g_cand = false;
 float g_orig[12];          // its rows, as the game made them
+float g_hudWorld[12] = {};  // the latest HUD-layer world matrix (diagnostics: NoteHudDraw)
+int g_hudLines = 0;
 float g_fixed[12];         // corrected rows, for this draw only
 bool g_applied = false;
 bool g_inside = false;     // our own uploads: not looked at
@@ -97,17 +99,27 @@ struct Track {
     int spins = 0;                 // frames in a row it turned by a ring's step, the same way round
     float lastStep = 0;            // signed turn last frame
     EyeRing eye[2];
+    float lastW[3] = {};           // the ring's direction from the game camera at the last draw
+    int sameW = 0;                 // draws in a row it did not move (the game did not update its spot)
     float lineC[3] = {}, lineDir[3] = {}, d0 = 0;  // shared line of sight (last draw)
     double lineMs = -1e9;
     float dist = 0;                // smoothed distance along the line (0: none yet)
-    float surface = 0;             // last probe result
+    float surface = 0;             // nearest probe result of the last 200 ms
     double surfaceMs = -1e9;
+    // PLAYTEST-8g: at an object's edge the probes hit the object in one round and the
+    // wall behind in the next (the eyes' lines differ a little) - the nearest hit of the
+    // last 200 ms wins
+    float recent[8] = {};
+    double recentMs[8] = {-1e9, -1e9, -1e9, -1e9, -1e9, -1e9, -1e9, -1e9};
+    int recentNext = 0;
     ProbeSet probe[2];
 };
 Track g_tracks[kTracks];
 bool g_probesOff = false;
 
 // Diagnostics
+unsigned g_reused = 0;  // draws whose spot the game had not updated: the line it was found on reused
+int g_burst = 0;        // frames of debug lines left after a snapshot
 unsigned g_moved = 0, g_missed = 0, g_still = 0, g_probeRounds = 0, g_probeHits = 0;
 DWORD g_lastLog = 0;
 float g_lastFrom = 0, g_lastTo = 0;
@@ -239,6 +251,7 @@ Track* MatchTrack(float spin, float scale, const float dir[3], double now, bool 
         best->lastStep = 0;
         best->dist = 0;
         best->surfaceMs = -1e9;
+        for (double& m : best->recentMs) m = -1e9;
         best->lineMs = -1e9;
         best->eye[0].ms = best->eye[1].ms = -1e9;
         for (ProbeSet& p : best->probe)
@@ -278,7 +291,20 @@ bool Place(Track& tr, int eye, double now) {
     const float w[3] = {gcam[0] * rel[0] + gcam[1] * rel[1] + gcam[2] * rel[2],
                         gcam[4] * rel[0] + gcam[5] * rel[1] + gcam[6] * rel[2],
                         gcam[8] * rel[0] + gcam[9] * rel[1] + gcam[10] * rel[2]};
-    if (w[2] > 0.05f && g_prevViewOk && camera_hook::GameLens(gfov, ghw) && camera_hook::UsedLens(efov, ehw) &&
+    // PLAYTEST-8g (green ring on a barrel right in one eye, off in the other): some
+    // markers get a new spot only every second or third frame. Then this frame's
+    // "previous frame" is not the camera that found the spot - keep the line worked out
+    // when the spot last changed (up to 4 frames).
+    const float wl = std::sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
+    const float wn[3] = {w[0] / wl, w[1] / wl, w[2] / wl};
+    const bool same = now - tr.lineMs < 50.0 && tr.sameW < 4 && std::fabs(wn[0] - tr.lastW[0]) < 2e-5f &&
+                      std::fabs(wn[1] - tr.lastW[1]) < 2e-5f && std::fabs(wn[2] - tr.lastW[2]) < 2e-5f;
+    if (same) {
+        ++tr.sameW;
+        ++g_reused;
+        memcpy(mc, tr.lineC, sizeof(mc));
+        memcpy(dir, tr.lineDir, sizeof(dir));
+    } else if (w[2] > 0.05f && g_prevViewOk && camera_hook::GameLens(gfov, ghw) && camera_hook::UsedLens(efov, ehw) &&
         gfov > 0.05f && ghw > 0.05f && efov > 0.05f && ehw > 0.05f) {
         const float gty = std::tan(0.5f * gfov), etY = std::tan(0.5f * efov);
         const float de[3] = {w[0] / w[2] * (etY / ehw) / (gty / ghw), w[1] / w[2] * etY / gty, 1.0f};
@@ -290,6 +316,10 @@ bool Place(Track& tr, int eye, double now) {
     } else {
         memcpy(mc, gc, sizeof(mc));
         memcpy(dir, rel, sizeof(dir));
+    }
+    if (!same) {
+        tr.sameW = 0;
+        memcpy(tr.lastW, wn, sizeof(wn));
     }
     const float dn = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
     if (dn < 1e-4f) return false;
@@ -317,9 +347,10 @@ bool Place(Track& tr, int eye, double now) {
     }
     if (target > 0) tr.dist = tr.dist > 0 ? tr.dist + (target - tr.dist) * 0.25f : target;  // glide, ~30 ms
     if (DebugLine())
-        LOG_I("target_ring debug: ring %d eye %d scale %.3f, %.3f from the game camera %.3f %.3f %.3f; %s %.3f, using %.3f "
+        LOG_I("target_ring debug: ring %d eye %d scale %.3f, %.3f from the game camera %.3f %.3f %.3f%s; %s %.3f, using %.3f "
               "-> at %.3f %.3f %.3f",
-              static_cast<int>(&tr - g_tracks), eye, Scale(g_orig), d0, gc[0], gc[1], gc[2], how, target, tr.dist,
+              static_cast<int>(&tr - g_tracks), eye, Scale(g_orig), d0, gc[0], gc[1], gc[2],
+              same ? " (spot not updated: line kept)" : "", how, target, tr.dist,
               mc[0] + dir[0] * tr.dist, mc[1] + dir[1] * tr.dist, mc[2] + dir[2] * tr.dist);
     if (tr.dist <= 0) return false;  // nothing found since the ring appeared
     // On the line at the target, the size it has for the game camera there, turned from
@@ -382,8 +413,15 @@ void ReadProbes(Track& tr, ProbeSet& ps) {
         LOG_I("target_ring debug: ring %d probes (distance:pixels)%s", static_cast<int>(&tr - g_tracks), line);
     }
     if (hidden < 1e9f) {
-        tr.surface = visibleBelow > 0 ? (hidden + visibleBelow) * 0.5f : hidden;
-        tr.surfaceMs = NowMs();
+        const double now = NowMs();
+        tr.recent[tr.recentNext] = visibleBelow > 0 ? (hidden + visibleBelow) * 0.5f : hidden;
+        tr.recentMs[tr.recentNext] = now;
+        tr.recentNext = (tr.recentNext + 1) % 8;
+        float nearest = 1e9f;
+        for (int i = 0; i < 8; ++i)
+            if (now - tr.recentMs[i] < 200.0) nearest = std::fmin(nearest, tr.recent[i]);
+        tr.surface = nearest;
+        tr.surfaceMs = now;
         ++g_probeHits;
     }
     for (bool& b : ps.issued) b = false;
@@ -526,7 +564,20 @@ const float* OnUpload(UINT start, const float* data, UINT count) {
         memcpy(g_hudVP, data + (kViewProjReg - start) * 4, sizeof(g_hudVP));
     if (start > kWorldReg || start + count < kWorldReg + 3) return data;
     const float* w = data + (kWorldReg - start) * 4;
+    if (g_hudLayer) memcpy(g_hudWorld, w, sizeof(g_hudWorld));
     g_cand = false;  // a new world matrix replaces the last one
+    if (!g_hudLayer && g_debugOn && g_hudLines < 500) {
+        // diagnostics (PLAYTEST-8g green ring): scene drawings placed ~1 unit in front of the game camera
+        UpdateRef();
+        float v[3];
+        ToView(w, v);
+        const float sc = Scale(w);
+        if (v[2] > 0.7f && v[2] < 1.1f && sc > 0.005f && sc < 0.6f) {
+            ++g_hudLines;
+            LOG_I("target_ring debug: scene drawing near the game camera, eye %d: at %.3f %.3f %.3f scale %.3f spin %.1f",
+                  tabletop::FrameEye(), v[0], v[1], v[2], sc, Spin(w));
+        }
+    }
     if (!g_hudLayer) {
         // 3D pass: remember where objects are (fallback when the depth probes find nothing).
         if (g_objects < kMaxObjects && (w[3] != 0.0f || w[7] != 0.0f || w[11] != 0.0f)) {
@@ -597,8 +648,9 @@ void AfterIndexedDraw(IDirect3DDevice9* d) {
 }
 
 void OnPresent() {
-    const bool on = live_config::Get()->GetBool("dev.ring_log");
-    if (on && !g_debugOn) g_debugLines = 0;
+    const bool on = live_config::Get()->GetBool("dev.ring_log") || g_burst > 0;
+    if (g_burst > 0) --g_burst;
+    if (on && !g_debugOn) g_debugLines = 0, g_hudLines = 0;
     g_debugOn = on;
     g_prevViewOk = g_viewThisFrame;
     if (g_viewThisFrame) memcpy(g_prevView, g_view, sizeof(g_view));
@@ -617,11 +669,25 @@ void OnPresent() {
         g_lastLog = now;
         LOG_I("target_ring: rings drawn at their target %u time(s) (last: %.2f -> %.2f), %u time(s) left as the game "
               "drew them (no depth yet), %u flat square(s) not spinning (left alone); depth probes found a surface "
-              "%u of %u time(s)",
-              g_moved, g_lastFrom, g_lastTo, g_missed, g_still, g_probeHits, g_probeRounds);
-        g_moved = g_missed = g_still = 0;
+              "%u of %u time(s); %u draw(s) with the spot not updated (line kept)",
+              g_moved, g_lastFrom, g_lastTo, g_missed, g_still, g_probeHits, g_probeRounds, g_reused);
+        g_moved = g_missed = g_still = g_reused = 0;
         g_probeHits = g_probeRounds = 0;
     }
 }
+
+void NoteHudDraw(const char* kind, unsigned prims, int route) {
+    if (!g_debugOn || !g_hudLayer || g_hudLines >= 500) return;
+    ++g_hudLines;
+    UpdateRef();
+    float v[3];
+    ToView(g_hudWorld, v);
+    LOG_I("target_ring debug: HUD draw eye %d %s %u prim(s) route %d world at %.3f %.3f %.3f scale %.3f spin %.1f",
+          tabletop::FrameEye(), kind, prims, route, v[0], v[1], v[2], Scale(g_hudWorld), Spin(g_hudWorld));
+}
+
+bool DebugOn() { return g_debugOn && g_debugLines < 400; }
+
+void DebugBurst() { g_burst = 12; }  // a snapshot: log the rings of the next 12 frames
 
 }  // namespace lhpvr::target_ring
