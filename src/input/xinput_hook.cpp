@@ -50,6 +50,8 @@ uint32_t g_scriptTotal = 0;
 DWORD g_packet = 0x10000;
 
 std::atomic<unsigned> g_polls{0}, g_pollsLastSecond{0};
+std::atomic<DWORD> g_lastPollTick{0};  // last time anyone (the game or PollIfIdle) read pad 0
+void* g_getStateTarget = nullptr;       // XInputGetState (hooked: calling it runs HookGetState)
 DWORD g_lastSecondTick = 0;
 DWORD g_lastTriggerPoll = 0;
 
@@ -231,6 +233,7 @@ void LogInput(const XINPUT_GAMEPAD& pad) {
 // + developer test scripts (dev.input_inject), merged.
 DWORD WINAPI HookGetState(DWORD user, XINPUT_STATE* state) {
     ++g_polls;
+    if (user == 0) g_lastPollTick = GetTickCount();
     DWORD r = g_realGetState(user, state);
     if (user != 0 || !state) return r;
     const bool realOk = r == ERROR_SUCCESS;
@@ -370,6 +373,7 @@ bool Install() {
     MH_STATUS s = gs ? MH_CreateHook(gs, reinterpret_cast<void*>(&HookGetState), reinterpret_cast<void**>(&g_realGetState))
                      : MH_ERROR_FUNCTION_NOT_FOUND;
     if (s == MH_OK) s = MH_EnableHook(gs);
+    if (s == MH_OK) g_getStateTarget = gs;
     if (s != MH_OK) {
         LOG_E("xinput_hook: XInputGetState hook failed: %s", MH_StatusToString(s));
         return false;
@@ -387,6 +391,14 @@ bool Install() {
 
 bool Installed() { return g_installed; }
 uint16_t Buttons() { return g_buttons.load(); }
+
+bool PollIfIdle() {
+    if (!g_installed || !g_getStateTarget) return false;
+    if (GetTickCount() - g_lastPollTick.load() < 100) return false;
+    XINPUT_STATE s{};
+    reinterpret_cast<DWORD(WINAPI*)(DWORD, XINPUT_STATE*)>(g_getStateTarget)(0, &s);  // through our hook
+    return true;
+}
 
 bool Run(const std::string& script, std::string& error) {
     std::vector<press::Step> steps;

@@ -281,18 +281,26 @@ void OnPresent() {
     // the game's own camera (like the menus); the table comes back after
     // table.event_screen: also in-level scripted events and the pause menu (the
     // game holds control: camera pattern below gameplay's). Brief dips (doors,
-    // area loads, ~0.5 s) don't count: control must stay with the game 0.8 s,
-    // or Start was just pressed (pause opens at once).
+    // area loads, ~0.5 s, 10 cameras) don't count: control must stay with the
+    // game 0.8 s, or Start was just pressed (pause opens at once), or the game
+    // draws 7 cameras or fewer (cutscene/event/menu: at once).
     static float s_heldS = 0.0f;
     static DWORD s_startTick = 0;
     static bool s_startWas = false;
     const bool startNow = (xinput_hook::Buttons() & 0x0010) != 0;  // XINPUT_GAMEPAD_START
     if (startNow && !s_startWas) s_startTick = time_scale::RealTicks();
     s_startWas = startNow;
-    const bool gameHolds = want && camera_hook::NonInteractive();
+    // Fast path (user 2026-12-16: "switch in and out of cinema screen mode faster"):
+    // cutscenes, events and menus draw 7 cameras or fewer, while the brief dips
+    // (doors, area changes) draw 10 - so 3 frames in a row at <= 7 is enough.
+    static int s_fewCams = 0;
+    const unsigned camsNow = camera_hook::CamerasLastFrame();
+    s_fewCams = (want && camsNow != 0 && camsNow <= 7) ? s_fewCams + 1 : 0;
+    const bool fewCams = s_fewCams >= 3;
+    const bool gameHolds = want && (camera_hook::NonInteractive() || fewCams);
     s_heldS = gameHolds ? s_heldS + dt : 0.0f;
     const bool startRecent = time_scale::RealTicks() - s_startTick < 1500;
-    const bool event = cfg->GetBool("table.event_screen") && gameHolds && (s_heldS >= 0.8f || startRecent);
+    const bool event = cfg->GetBool("table.event_screen") && gameHolds && (fewCams || s_heldS >= 0.8f || startRecent);
     const bool story = camera_hook::InCutscene();
     const bool screen = want && cfg->GetBool("table.cutscene_screen") && (story || event);
     static bool s_screen = false;

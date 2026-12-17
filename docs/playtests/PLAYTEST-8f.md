@@ -10,3 +10,4 @@ Setup: nothing to change. If you feel warm, sweaty or dizzy, stop and take an ho
 6. Item 9 from last time: next time a story cutscene plays (one you have seen), hold A. Does it still fast-forward?
 
 Results:
+- 2026-12-16 (user): 1 yes ("When standing still the blue ring is on harry"). 2-3: "The blue ring stays on harry until a certain point in the head movement is reached, at which point is goes rogue again." 4: "The green ring stays, but the depth information on it is wrong" (which green ring is not known; no snapshot). 6: not tried ("I didn't press A during cutscenes, my mistake"). New request: "Switch in and out of cinema screen mode faster when player agency is lost/regained". Follow-up: PLAYTEST-8g.

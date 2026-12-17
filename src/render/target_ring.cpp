@@ -149,16 +149,34 @@ void CameraPos(float c[3]) {
                  g_view[2 * 4 + j] * g_view[2 * 4 + 3]);
 }
 
+// The frame rings are recognised and followed in: the game's own camera (the game
+// places its rings in front of it), so head turns and tilts do not change them
+// (PLAYTEST-8f: past ~20 degrees of head turn the ring was no longer recognised).
+// Rows like g_view: axes in the world, translation -axis.position. Falls back to
+// this eye's view without a game camera.
+float g_ref[12] = {};
+void UpdateRef() {
+    float gc[16];
+    if (!camera_hook::MainCameraWorld(gc)) {
+        memcpy(g_ref, g_view, sizeof(g_ref));
+        return;
+    }
+    for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) g_ref[r * 4 + c] = gc[r * 4 + c];
+        g_ref[r * 4 + 3] = -(gc[r * 4] * gc[12] + gc[r * 4 + 1] * gc[13] + gc[r * 4 + 2] * gc[14]);
+    }
+}
+
 void ToView(const float* w, float v[3]) {
-    for (int r = 0; r < 3; ++r) v[r] = g_view[r * 4] * w[3] + g_view[r * 4 + 1] * w[7] + g_view[r * 4 + 2] * w[11] + g_view[r * 4 + 3];
+    for (int r = 0; r < 3; ++r) v[r] = g_ref[r * 4] * w[3] + g_ref[r * 4 + 1] * w[7] + g_ref[r * 4 + 2] * w[11] + g_ref[r * 4 + 3];
 }
 
 float Scale(const float* w) { return std::sqrt(w[0] * w[0] + w[4] * w[4] + w[8] * w[8]); }
 
 // In-plane turn of a camera-facing square (degrees): its x axis seen from the camera.
 float Spin(const float* w) {
-    const float ax = g_view[0] * w[0] + g_view[1] * w[4] + g_view[2] * w[8];
-    const float ay = g_view[4] * w[0] + g_view[5] * w[4] + g_view[6] * w[8];
+    const float ax = g_ref[0] * w[0] + g_ref[1] * w[4] + g_ref[2] * w[8];
+    const float ay = g_ref[4] * w[0] + g_ref[5] * w[4] + g_ref[6] * w[8];
     return std::atan2(ay, ax) * 57.29578f;
 }
 
@@ -520,6 +538,7 @@ const float* OnUpload(UINT start, const float* data, UINT count) {
         }
     } else if (g_haveView) {
         float v[3];
+        UpdateRef();
         ToView(w, v);
         const float s = Scale(w);
         if (v[2] > kNear && v[2] < kFar && s >= kMinScale && s <= kMaxScale) {

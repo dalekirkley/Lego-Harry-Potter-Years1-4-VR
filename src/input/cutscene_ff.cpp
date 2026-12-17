@@ -35,6 +35,14 @@ void OnPresent() {
     const auto cfg = live_config::Get();
     bool want = false;
     if (cfg->GetBool("cutscene.fast_forward_hold") && xinput_hook::Installed()) {
+        // Story cutscenes: the game does not read the pad (PLAYTEST-8f: A held, nothing
+        // logged), so its last reading would be stale - read it ourselves.
+        static bool noted = false;
+        if (xinput_hook::PollIfIdle() && !noted) {
+            noted = true;
+            LOG_I("cutscene_ff: the game stopped reading the controller (%u views / %u cameras) - reading it for fast-forward",
+                  camera_hook::StableCalls(), camera_hook::StableCameras());
+        }
         const bool held = (xinput_hook::Buttons() & ButtonMask(cfg->GetString("cutscene.fast_forward_button"))) != 0;
         // story_only (default): only story cutscenes (their camera pattern) after the player has had
         // control once - not the opening intro, title, menus or the loading cauldron, where the same
