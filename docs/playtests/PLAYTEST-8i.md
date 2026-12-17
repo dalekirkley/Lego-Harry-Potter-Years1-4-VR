@@ -14,3 +14,4 @@ Snapshot: hold the left grip and click the left stick (you feel a short buzz).
 Also: last session the game crashed about a minute after your snapshot, while loading after a cutscene. If you remember what you did just then (for example quitting, or going through a door), tell me.
 
 Results:
+- 2026-12-16 (user): 1 "green ring is right in both eyes now". Other items not reported.
