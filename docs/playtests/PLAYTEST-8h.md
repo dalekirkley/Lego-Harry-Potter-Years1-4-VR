@@ -11,3 +11,4 @@ Snapshot: hold the left grip and click the left stick (you feel a short buzz).
 6. During a story cutscene, hold A. Does it fast-forward?
 
 Results:
+- 2026-12-16 (user): 1 "Left eye still wrong, right eye good." 2 done (snap-212242-01, snap-212245-02). "Blue circle also good." 3-6 not reported. Crash at 21:23:54 in the log (BUG-020). Follow-up: PLAYTEST-8i.

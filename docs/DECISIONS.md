@@ -251,6 +251,10 @@ Notes: supersampling applies to the headset at once, but the game's own picture 
 ## D-039 — No first-person view, ever (2026-12-14)
 **Decision (user):** "I don't think a first person view will ever work, lose that." Phase 2 (first-person: head on the character, wand hands, gesture casting, IK) is dropped, not deferred. Replaces the "revisit as Phase 2" notes in D-001 and the wand-pointer decision. Tabletop is the whole mod; after Stage 10 the work is polish and bugs only.
 
+## D-046 — Each ring picks its camera model from where the two eyes' lines meet (2026-12-16)
+**Context:** PLAYTEST-8h: green (small, selected-object) ring right in the right eye, wrong in the left; blue ring right in both. The game finds the blue ring's screen spot with the previous frame's camera but the small ring's with the current frame's.
+**Decision (Claude):** for every ring draw both lines of sight (previous-frame and this-frame camera) are worked out; where this eye's previous-frame line meets the other eye's (consecutive frames) votes: in front = previous-frame model, behind = this-frame model. No new flag (part of `render.target_ring_depth`). Also from this round: nearest probe hit of the last 200 ms; snapshots log the rings of that moment.
+
 ## D-045 — Cinema screen switches at once when the game takes control; fast-forward reads the controller itself (2026-12-16)
 **Context:** user (PLAYTEST-8f): "Switch in and out of cinema screen mode faster when player agency is lost/regained". The flat screen waited for a steady camera pattern (30 frames) and then 0.8 s, to skip the 0.3-0.5 s dips at doors and area changes. Those dips draw 10 cameras; cutscenes, in-level events and menus draw 7 or fewer (user's log 2026-12-16).
 **Decision (Claude):** within `table.event_screen`, 3 frames in a row at 7 cameras or fewer switch to the flat screen at once; the 0.8 s rule stays for the 10-camera dips. Leaving was already immediate once gameplay's camera count returns. Also: `cutscene.fast_forward_hold` reads the controller itself whenever the game has not read it for 100 ms (story cutscenes may not read the pad), so a held A is never missed.
