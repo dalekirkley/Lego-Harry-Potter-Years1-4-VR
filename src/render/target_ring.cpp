@@ -85,7 +85,8 @@ struct ProbeSet {
 };
 
 struct EyeRing {
-    float ring[3];  // direction from the game camera to this eye's ring
+    float ring[3];  // direction of this eye's line of sight to the target
+    float org[3];   // and where it starts (the camera that found the spot)
     double ms = -1e9;
 };
 
@@ -99,6 +100,8 @@ struct Track {
     int spins = 0;                 // frames in a row it turned by a ring's step, the same way round
     float lastStep = 0;            // signed turn last frame
     EyeRing eye[2];
+    float vote = 0;                // > 0: found with the previous frame's camera (the blue ring), < 0: with
+                                   // this frame's (the small ring) - from where the two eyes' lines meet
     float lastW[3] = {};           // the ring's direction from the game camera at the last draw
     int sameW = 0;                 // draws in a row it did not move (the game did not update its spot)
     float lineC[3] = {}, lineDir[3] = {}, d0 = 0;  // shared line of sight (last draw)
@@ -250,6 +253,7 @@ Track* MatchTrack(float spin, float scale, const float dir[3], double now, bool 
         best->still = 0;
         best->lastStep = 0;
         best->dist = 0;
+        best->vote = 0;
         best->surfaceMs = -1e9;
         for (double& m : best->recentMs) m = -1e9;
         best->lineMs = -1e9;
@@ -266,6 +270,43 @@ Track* MatchTrack(float spin, float scale, const float dir[3], double now, bool 
 
 // Ring `tr` is being drawn (eye `eye`, game matrix g_orig): fill g_fixed with it moved
 // to its target. False: leave it as the game drew it.
+// A line of sight from a view (rows: axes in the world, translation in [3]) through
+// the screen direction de (view space, z = 1).
+void LineFrom(const float* V, const float de[3], float c[3], float d[3]) {
+    for (int j = 0; j < 3; ++j) {
+        c[j] = -(V[0 * 4 + j] * V[0 * 4 + 3] + V[1 * 4 + j] * V[1 * 4 + 3] + V[2 * 4 + j] * V[2 * 4 + 3]);
+        d[j] = V[0 * 4 + j] * de[0] + V[1 * 4 + j] * de[1] + V[2 * 4 + j] * de[2];
+    }
+    const float n = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (n > 1e-6f)
+        for (int j = 0; j < 3; ++j) d[j] /= n;
+}
+
+// Where this eye's previous-frame line meets the other eye's (consecutive frames see
+// the same target): in front = the previous-frame camera found the spot, behind (at
+// about minus the distance) = this frame's camera did. Votes slowly (~10 frames).
+void Vote(Track& tr, int eye, const float c[3], const float d[3], double now) {
+    EyeRing& me = tr.eye[eye];
+    const EyeRing& ot = tr.eye[eye ^ 1];
+    if (now - ot.ms < 40.0) {
+        const float b = d[0] * ot.ring[0] + d[1] * ot.ring[1] + d[2] * ot.ring[2];
+        const float w0[3] = {c[0] - ot.org[0], c[1] - ot.org[1], c[2] - ot.org[2]};
+        const float sep = std::sqrt(w0[0] * w0[0] + w0[1] * w0[1] + w0[2] * w0[2]);
+        const float dd = d[0] * w0[0] + d[1] * w0[1] + d[2] * w0[2];
+        const float ee = ot.ring[0] * w0[0] + ot.ring[1] * w0[1] + ot.ring[2] * w0[2];
+        const float den = 1.0f - b * b;
+        if (den > 1e-8f && sep > 1e-3f) {
+            const float meet = (b * ee - dd) / den;
+            if (std::fabs(meet) > 0.3f) tr.vote = std::fmax(-1.0f, std::fmin(1.0f, tr.vote + (meet > 0 ? 0.1f : -0.1f)));
+            if (DebugLine())
+                LOG_I("target_ring debug: ring %d eye %d previous-frame lines meet at %.3f -> %s frame's camera (vote %.1f)",
+                      static_cast<int>(&tr - g_tracks), eye, meet, tr.vote < 0 ? "this" : "the previous", tr.vote);
+        }
+    }
+    memcpy(me.ring, d, sizeof(me.ring));
+    memcpy(me.org, c, sizeof(me.org));
+}
+
 bool Place(Track& tr, int eye, double now) {
     const float t[3] = {g_orig[3], g_orig[7], g_orig[11]};
     // The game places its markers from its own camera: at the target's spot on its flat
@@ -305,14 +346,20 @@ bool Place(Track& tr, int eye, double now) {
         memcpy(mc, tr.lineC, sizeof(mc));
         memcpy(dir, tr.lineDir, sizeof(dir));
     } else if (w[2] > 0.05f && g_prevViewOk && camera_hook::GameLens(gfov, ghw) && camera_hook::UsedLens(efov, ehw) &&
-        gfov > 0.05f && ghw > 0.05f && efov > 0.05f && ehw > 0.05f) {
+               gfov > 0.05f && ghw > 0.05f && efov > 0.05f && ehw > 0.05f) {
         const float gty = std::tan(0.5f * gfov), etY = std::tan(0.5f * efov);
         const float de[3] = {w[0] / w[2] * (etY / ehw) / (gty / ghw), w[1] / w[2] * etY / gty, 1.0f};
-        const float* V = g_prevView;  // rows: view axes in the world, translation in [3]
-        for (int j = 0; j < 3; ++j) {
-            mc[j] = -(V[0 * 4 + j] * V[0 * 4 + 3] + V[1 * 4 + j] * V[1 * 4 + 3] + V[2 * 4 + j] * V[2 * 4 + 3]);
-            dir[j] = V[0 * 4 + j] * de[0] + V[1 * 4 + j] * de[1] + V[2 * 4 + j] * de[2];
-        }
+        // PLAYTEST-8h: the big ring's spot comes from the previous frame's camera, the
+        // small (selected-object) ring's from this frame's - the two eyes' lines meet
+        // behind the camera when the wrong one is assumed. Both lines are worked out;
+        // the previous-frame one decides (via tr.vote) which is used.
+        float pc[3], pd[3], cc[3], cd[3];
+        LineFrom(g_prevView, de, pc, pd);
+        LineFrom(g_view, de, cc, cd);
+        Vote(tr, eye, pc, pd, now);
+        const bool cur = tr.vote < 0;
+        memcpy(mc, cur ? cc : pc, sizeof(mc));
+        memcpy(dir, cur ? cd : pd, sizeof(dir));
     } else {
         memcpy(mc, gc, sizeof(mc));
         memcpy(dir, rel, sizeof(dir));
@@ -325,8 +372,8 @@ bool Place(Track& tr, int eye, double now) {
     if (dn < 1e-4f) return false;
     for (float& v : dir) v /= dn;
     EyeRing& me = tr.eye[eye];
-    memcpy(me.ring, dir, sizeof(dir));
     me.ms = now;
+
     memcpy(tr.lineC, mc, sizeof(mc));
     memcpy(tr.lineDir, dir, sizeof(dir));
     tr.d0 = d0, tr.lineMs = now;
