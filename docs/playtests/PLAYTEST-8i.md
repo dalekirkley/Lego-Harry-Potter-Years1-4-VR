@@ -15,3 +15,4 @@ Also: last session the game crashed about a minute after your snapshot, while lo
 
 Results:
 - 2026-12-16 (user): 1 "green ring is right in both eyes now". Other items not reported.
+- 2026-12-16 (user): 7 "it does not fast forward during in game cutscenes. I want these to be fast forwardable regardless of having seen them or not. Its only the intro, start menu and spinning cauldron loading screens that should not fast forward". Log: in-level cutscenes are 16 views / 8 cameras, which the rule did not cover. Fixed (cutscene.fast_forward_story_only now includes them). Items 4-6 not reported yet.
