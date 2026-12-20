@@ -99,12 +99,10 @@ void WatchRecenterCombo(const XINPUT_GAMEPAD& pad) {
     }
 }
 
-std::atomic<bool> g_handsSwapped{false};  // in-VR swap combo (not saved; Stage 9 menu will save it)
-
-bool LeftHanded() { return (live_config::Get()->GetString("input.dominant_hand") == "left") != g_handsSwapped.load(); }
+bool LeftHanded() { return live_config::Get()->GetString("input.dominant_hand") == "left"; }
 
 // Hold both grips + both triggers for 2 s: swap which hand is dominant
-// (input.swap_hands_combo). Both controllers buzz to confirm. Once per hold.
+// (input.swap_hands_combo) and save it, like VR Options > Main Hand. Both controllers buzz to confirm. Once per hold.
 void WatchSwapCombo(const FearVrInputState& s) {
     static DWORD since = 0;
     static bool fired = false;
@@ -118,7 +116,7 @@ void WatchSwapCombo(const FearVrInputState& s) {
     if (!since) since = now;
     if (!fired && now - since >= 2000) {
         fired = true;
-        g_handsSwapped = !g_handsSwapped.load();
+        live_config::Save({{"input.dominant_hand", LeftHanded() ? "right" : "left"}});
         LOG_I("xinput_hook: hands swapped - dominant hand is now %s", LeftHanded() ? "left" : "right");
         xr_bridge::Haptic(FEARVR_HAND_MASK_LEFT | FEARVR_HAND_MASK_RIGHT, 0.6f, 0.3f);
     }

@@ -40,9 +40,11 @@ private:
 namespace live_config {
 void Start(const std::wstring& iniPath);   // loads once, then watches
 std::shared_ptr<const Config> Get();       // current snapshot (never null after Start)
-// Save settings into lhpvr.ini (the watcher then reloads them). Returns false
-// if the file could not be written.
+// Save settings into lhpvr.ini and use them at once. Returns false if the
+// file could not be written.
 bool Save(const std::vector<std::pair<std::string, std::string>>& values);
+// Save the schema defaults for these settings.
+bool ResetToDefaults(const std::vector<std::string>& keys);
 void Stop();
 }  // namespace live_config
 

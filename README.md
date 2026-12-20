@@ -24,7 +24,7 @@ Stages 0–4 are complete and have passed headset testing. Stage 8 (HUD and menu
 - Controllers as a virtual gamepad, left- or right-handed, with rumble.
 - Depth-of-field and motion blur switched off; adjustable picture size and supersampling.
 - The 2D HUD (hearts, studs, character faces) on a panel that follows where you look.
-- A **VR Options** menu inside the game's pause menu.
+- A **VR Options** menu inside the game's pause menu: picture sharpness, view size, cutscene style and depth, HUD panel, main hand, play area, reset. The HUD, hand, play area, depth and reset rows are new and not yet tested in a headset.
 - Hold A to fast-forward cutscenes.
 - Cutscenes flat or as a 3D movie on the same screen (pause menu > VR Options > Cutscenes). Tested in a headset.
 

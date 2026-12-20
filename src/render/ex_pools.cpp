@@ -488,7 +488,7 @@ bool Install(IDirect3DDevice9* dev) {
         {
             Hook((*reinterpret_cast<void***>(tx))[19], reinterpret_cast<void*>(&HTexLock), reinterpret_cast<void**>(&g_texLock));
             g_dumpOn = live_config::Get()->GetBool("dev.texture_dump");
-            g_fontOn = live_config::Get()->GetBool("play.return_to_area");
+            g_fontOn = live_config::Get()->GetBool("play.return_to_area") || live_config::Get()->GetBool("ui.vr_options");  // the menu can turn it on later
             Hook((*reinterpret_cast<void***>(tx))[20], reinterpret_cast<void*>(&HTexUnlock), reinterpret_cast<void**>(&g_texUnlock));
             if (g_dumpOn) LOG_I("ex_pools: dev.texture_dump on - textures the game fills are written to lhpvr-texdump\\");
             tx->Release();

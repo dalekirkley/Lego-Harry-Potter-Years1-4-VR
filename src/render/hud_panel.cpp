@@ -325,7 +325,11 @@ void OnPresent() {
     EndRedirect();
     g_flag = live_config::Get()->GetBool("hud.panel");
     g_rightScratch = live_config::Get()->GetBool("hud.panel_right_eye_draw");
-    g_show = live_config::Get()->GetBool("hud.panel_show");
+    const auto cfg = live_config::Get();
+    g_show = cfg->GetBool("hud.panel_show");
+    g_share->distance = static_cast<float>(cfg->GetFloat("hud.panel_distance"));  // the headset program reads these every frame
+    g_share->panelWidth = static_cast<float>(cfg->GetFloat("hud.panel_width"));
+    g_share->drop = static_cast<float>(cfg->GetFloat("hud.panel_drop"));
     const int eye = tabletop::FrameEye();  // the eye of the frame just finished
     if (eye == 0) {
         if (g_captured) g_pending = true, g_pendingBuf = g_write;

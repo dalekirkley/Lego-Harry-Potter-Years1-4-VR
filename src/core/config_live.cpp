@@ -89,6 +89,7 @@ void Start(const std::wstring& iniPath) {
             if (CompareFileTime(&now, &last) != 0) {
                 last = now;
                 Sleep(100);  // let the editor finish writing
+                std::lock_guard<std::mutex> lock(g_saveMutex);  // never read a half-written Save
                 Load(false);
             }
         }
@@ -106,10 +107,22 @@ bool Save(const std::vector<std::pair<std::string, std::string>>& values) {
     std::string text;
     if (!ReadFileText(g_path, text)) text = Config::DefaultIniText(kSchema, kSchemaCount);
     for (const auto& [k, v] : values) text = Config::SetInIniText(text, k, v);
-    std::ofstream f(g_path, std::ios::binary | std::ios::trunc);
-    if (!f) return false;
-    f << text;
-    return static_cast<bool>(f);
+    {
+        std::ofstream f(g_path, std::ios::binary | std::ios::trunc);
+        if (!f) return false;
+        f << text;
+        f.flush();
+        if (!f) return false;
+    }
+    Load(false);  // Get() has the new values at once, not at the next file check
+    return true;
+}
+
+bool ResetToDefaults(const std::vector<std::string>& keys) {
+    const Config def = Config::Defaults(kSchema, kSchemaCount);
+    std::vector<std::pair<std::string, std::string>> values;
+    for (const auto& k : keys) values.emplace_back(k, def.GetString(k.c_str()));
+    return Save(values);
 }
 
 void Stop() { g_stop = true; }
