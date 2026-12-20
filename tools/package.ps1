@@ -30,9 +30,12 @@ $list = [ordered]@{
     'third_party\openxr-sdk\LICENSE'         = 'licences\OpenXR-SDK LICENSE.txt'
 }
 foreach ($k in $list.Keys) { Copy-Item "$root\$k" "$stage\$($list[$k])" }
-# Notepad-friendly line ends
-$guide = [IO.File]::ReadAllText("$root\packaging\READ ME FIRST.txt").Replace("`r`n", "`n").Replace("`n", "`r`n")
-[IO.File]::WriteAllText("$stage\READ ME FIRST.txt", $guide, [Text.Encoding]::ASCII)
+Copy-Item "$root\packaging\READ ME FIRST.txt" $stage
+# Windows line ends, whatever git made of them (.cmd files need them)
+Get-ChildItem $stage -Recurse -Include *.cmd, *.ps1, 'READ ME FIRST.txt' | ForEach-Object {
+    $t = [IO.File]::ReadAllText($_.FullName).Replace("`r`n", "`n").Replace("`n", "`r`n")
+    [IO.File]::WriteAllText($_.FullName, $t, [Text.Encoding]::ASCII)
+}
 $zip = "$root\dist\$name.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 Compress-Archive -Path $stage -DestinationPath $zip
