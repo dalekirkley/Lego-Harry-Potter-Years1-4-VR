@@ -7,17 +7,12 @@ param(
     [switch]$KeepSettings
 )
 $ErrorActionPreference = 'Stop'
-$modFiles = @('d3d9.dll', 'lhpvr-host.exe', 'lhpvr.log', 'lhpvr_safe_mode', 'lhpvr_safe_mode.txt', 'lhpvr_shot.bmp', 'lhpvr_shot2.bmp', 'lhpvr-message.bmp', 'lhpvr-eye-size.txt', 'lhpvr-ss.txt', 'lhpvr-eyestep.txt')
-if (-not $KeepSettings) { $modFiles += 'lhpvr.ini' }
-Get-Process lhpvr-host -ErrorAction SilentlyContinue | Stop-Process -Force
-foreach ($f in $modFiles) {
-    $p = Join-Path $GameDir $f
-    if (Test-Path $p) { Remove-Item $p -Force; Write-Output "removed $f" }
-}
-$logs = Join-Path $GameDir 'lhpvr-logs'
-if (Test-Path $logs) { Remove-Item $logs -Recurse -Force; Write-Output 'removed lhpvr-logs\' }
-$dump = Join-Path $GameDir 'lhpvr-texdump'
-if (Test-Path $dump) { Remove-Item $dump -Recurse -Force; Write-Output 'removed lhpvr-texdump\' }
+# The player's uninstaller does the removing (it also puts the game's own settings back).
+$ini = Join-Path $GameDir 'lhpvr.ini'
+$keep = if ($KeepSettings -and (Test-Path $ini)) { [IO.File]::ReadAllText($ini) }
+& powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\..\packaging\files\uninstall.ps1" -GameDir $GameDir -Yes
+if ($LASTEXITCODE) { throw 'uninstall failed' }
+if ($keep) { [IO.File]::WriteAllText($ini, $keep) }
 
 $bad = 0
 $expected = @{}

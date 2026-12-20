@@ -55,7 +55,7 @@ std::wstring FindPcConfig() {
     if (f == INVALID_HANDLE_VALUE) return {};
     std::wstring found;
     do {
-        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !wcsstr(fd.cFileName, L"5-7")) {  // not the sequel's
             const std::wstring p = base + fd.cFileName + L"\\pcconfig.txt";
             if (Exists(p)) {
                 found = p;

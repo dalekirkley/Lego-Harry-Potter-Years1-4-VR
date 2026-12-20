@@ -251,6 +251,15 @@ Notes: supersampling applies to the headset at once, but the game's own picture 
 ## D-039 — No first-person view, ever (2026-12-14)
 **Decision (user):** "I don't think a first person view will ever work, lose that." Phase 2 (first-person: head on the character, wand hands, gesture casting, IK) is dropped, not deferred. Replaces the "revisit as Phase 2" notes in D-001 and the wand-pointer decision. Tabletop is the whole mod; after Stage 10 the work is polish and bugs only.
 
+## D-051 — Installer: a zip with two double-click scripts (2026-12-20)
+**Decision (user):** "Build it" (installer first, then the opening-hour playthrough). Publishing a download needs a separate yes.
+**Decision (Claude):** no installer program: `Install.cmd` / `Uninstall.cmd` start plain PowerShell scripts (`packaging/files`), which need nothing that Windows does not have. Version 0.9.0.
+- Install finds the game through Steam's library list, refuses any exe but build 660 and any other mod's d3d9.dll, and copies two files. It only tells the player about a missing Visual C++ x64 runtime or another active OpenXR runtime; it never changes those.
+- Uninstall asks first (only a clear yes counts), puts back the player's own pcconfig.txt values (the old `tools/uninstall.ps1` forgot them), and removes d3d9.dll (only if it is ours) and everything named lhpvr*.
+- Not chosen: shipping Microsoft's runtime files next to the game (64-bit files beside a 32-bit game), or rebuilding the tested headset program without them.
+**Checked 2026-12-20:** wrong folder, wrong version, other mod, fresh install, update, no answer, uninstall on a stand-in folder; on the real folder uninstall left all 10 game files matching the stock fingerprints, then install from the zip and a run to VR Options.
+**Found:** the game itself stops while another window is in front (sleeps 10 ms at 00A3B83C; also 43 s on 2026-12-14). In the headset that looks like a freeze. In the guide; not changed.
+
 ## D-050 — Intros in 3D too; "3D Strength" row (2026-12-20)
 **Decision (user):** the 3D Movie option also covers the game's intros, and the 3D strength must be adjustable.
 **Facts:** the intros (studio logos, potions class scene) are drawn live by the game: 10-11 views / 5 cameras until the first main menu. The strength row was already there as "3D Movie Depth" but the log shows it was never used, so the name was not clear.

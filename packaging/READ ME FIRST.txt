@@ -1,0 +1,98 @@
+LEGO HARRY POTTER: YEARS 1-4 VR
+===============================
+A fan-made mod that puts the original 2010 PC game in a VR headset.
+Not affiliated with the game's makers. No game files are included: you need
+your own copy of the game from Steam.
+
+STOP at the first sign of feeling warm, sweaty or dizzy. Do not push through:
+take the headset off and wait an hour.
+
+
+YOU NEED
+--------
+- LEGO Harry Potter: Years 1-4 from Steam (the original, not the remastered
+  collection), run once without the mod so that it has made its settings file.
+- Windows 10 or 11, SteamVR, and a headset that works with it.
+  Made and tested on a Steam Frame. Other headsets should work but have not
+  been tried.
+- A strong graphics card. Tested on an RTX 4090 only.
+
+
+INSTALL
+-------
+1. Extract the whole zip file to a folder.
+2. Double-click Install.cmd. Windows may ask if you trust it: the script is
+   plain text, in the "files" folder, if you want to read it first.
+3. Start SteamVR and put the headset on.
+4. Start the game from Steam as usual.
+
+To update, run the new version's Install.cmd. Your VR settings stay.
+To remove the mod, double-click Uninstall.cmd. It also puts back the game's
+own picture settings. Saved games are never touched.
+
+
+CONTROLS
+--------
+The controllers work as a gamepad.
+
+Steam Frame: A, B, X, Y and Menu do what they say. The left stick walks.
+With Main Hand on Left (the standard setting) the left d-pad is a second set
+of buttons: down A, right B, left X, up Y.
+
+Other controllers, Main Hand on Left: the two buttons on the left controller
+are A and B, the two on the right are X and Y. With Main Hand on Right it is
+the other way round. The left stick walks.
+
+A jump - X action and magic (hold to aim) - B special - Y tag (swap character)
+Grips, bumpers and triggers: change spell and character
+Pause: menu button
+Fast-forward a cutscene: hold A (not in the intros, menus or loading screens)
+Recentre the view: press both sticks in for half a second
+Swap your main hand: hold both grips and both triggers for two seconds
+Take a snapshot (for bug reports): hold the left grip, press the left stick in.
+Each one is about 70 MB, in the game folder under lhpvr-logs.
+
+
+SETTINGS: PAUSE MENU > VR OPTIONS
+---------------------------------
+Left / right changes a value, A switches, B goes back.
+
+Supersampling         sharper picture, more work for the graphics card
+View Box              how much you see around the game camera's own picture
+Free Camera           On = the world as a model on a table. Hold the left grip
+                      and use the sticks to move, turn and size it
+Cutscenes             Flat, or 3D Movie with real depth
+3D Strength           how strong that depth is; lower it if your eyes tire
+HUD / Distance / Size the floating panel with studs and prompts
+Main Hand             Left or Right
+Return To Play Area   the fade when you lean too far from your spot
+Reset To Defaults     everything in this menu back to standard
+
+
+IF SOMETHING IS WRONG
+---------------------
+- The game starts flat, nothing in the headset: start SteamVR first. Then in
+  SteamVR: Settings > OpenXR > Set SteamVR as OpenXR runtime.
+- The picture freezes: the game stops whenever another window comes to the
+  front on the PC. Click the game's window and it goes on.
+- It stutters: lower Supersampling.
+- To play flat for a while without uninstalling: make an empty file called
+  lhpvr_safe_mode.txt in the game folder. Delete it to get VR back.
+- Report a bug with lhpvr.log from the game folder:
+  https://github.com/dalekirkley/Lego-Harry-Potter-Years1-4-VR/issues
+  (The log contains the game's folder path. Look it over before you post it.)
+
+
+KNOWN PROBLEMS
+--------------
+- Hearts and character faces are drawn at the edge of your view, not on the
+  HUD panel.
+- The controllers do not rumble: the game never asks for it.
+- The game has crashed twice, probably while closing with "Exit To Windows".
+  No progress was lost.
+
+
+CREDITS
+-------
+Direct3D 9 to OpenXR bridge based on F.E.A.R. VR by DR-89 (MIT License).
+Uses MinHook and the OpenXR SDK. See the "licences" folder.

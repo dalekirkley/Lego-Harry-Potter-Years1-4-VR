@@ -7,13 +7,13 @@ Gate: hard for every stage (kept after Stage 4, D-031)
 Mode: agentic | Gate: hard | Stage 10 of 10 (Stage 0 passed 2026-12-08, Stages 1–2 passed 2026-12-09, Stage 3 passed 2026-12-12, Stage 4 passed 2026-12-13, Stage 5T closed 2026-12-13, Stage 8 passed 2026-12-19, Stage 9 passed 2026-12-20)
 
 ✅ Built and tested   Intros as a 3D movie, 3D Strength row (D-050, PLAYTEST-9c) · Stage 9 settings rows in VR Options (D-049, PLAYTEST-9b) · Cinema screen speed, no flashes at doors (PLAYTEST-8j) · 3D movie cutscenes (`cutscene.screen_3d`, PLAYTEST-8j) · fast-forward in cutscenes (D-047, PLAYTEST-8j) · HUD panel that follows your gaze (PLAYTEST-8c) · VR Options in the pause menu (PLAYTEST-9a) · BUG-019 right-eye shake fixed · Return To Play Area message in the room, SteamVR app name (PLAYTEST-4q, D-029) · Moving portraits steady and sharp (PLAYTEST-4q, D-030) · Picture size from SteamVR + supersampling, play-area trigger (PLAYTEST-4p) · Return To Play Area fades and shows in the game's font (PLAYTEST-4o; now reworked) · View window adjustable in VR, your 2.5 / 1.0 now default (PLAYTEST-4m) · Fade to black outside the game camera's view (PLAYTEST-4l, too small: now adjustable) · Slowdown after pausing and stick drift fixed, vignette off (PLAYTEST-4k) · BUG-010 crash fixed, 4K + edge smoothing (PLAYTEST-4i) · Stage 0: mod loads, safety · Stage 1: tabletop view · Stage 2: stereo 3D, table in front of you · Stage 3: Steam Frame controllers as a gamepad (all buttons), hold A to fast-forward cutscenes, depth of field and motion blur off (PLAYTEST-3/3b/3c) · Stage 4 (PLAYTEST-4): table height/turn/scale in VR, cutaway removed
-🔧 Built, not yet tested   Spell-target ring at its target's depth, reworked (`render.target_ring_depth`, PLAYTEST-8e) · Hold-A fast-forward only in story cutscenes (`cutscene.fast_forward_story_only`, PLAYTEST-8e) · snapshot button (D-025) · In-level events and pause on the 16:9 screen, left stick walks (D-022; game-camera view itself confirmed in PLAYTEST-4j) · Judder fix: eye pictures go to the headset on the GPU (D3D9Ex, ~0.35 ms instead of ~4 ms per eye) · view turns to the game camera on new areas, cutscenes and camera cuts · hold-A fast-forward no longer triggers in the dormitory · cutscenes use the default view, your own view kept apart (D-018) · cutscenes on a flat 16:9 screen, menus 16:9 (D-019)
+🔧 Built, not yet tested   Installer, uninstaller and guide (D-051; checked on Claude's PC, PLAYTEST-10a) · Spell-target ring at its target's depth, reworked (`render.target_ring_depth`, PLAYTEST-8e) · Hold-A fast-forward only in story cutscenes (`cutscene.fast_forward_story_only`, PLAYTEST-8e) · snapshot button (D-025) · In-level events and pause on the 16:9 screen, left stick walks (D-022; game-camera view itself confirmed in PLAYTEST-4j) · Judder fix: eye pictures go to the headset on the GPU (D3D9Ex, ~0.35 ms instead of ~4 ms per eye) · view turns to the game camera on new areas, cutscenes and camera cuts · hold-A fast-forward no longer triggers in the dormitory · cutscenes use the default view, your own view kept apart (D-018) · cutscenes on a flat 16:9 screen, menus 16:9 (D-019)
 ✅ Done   BUG-008 stutter fixed (user: "All stuttering, including cutscenes, is gone")
 ⬜ Not started   Table grabbing (5T) · wand pointer (6T) · hearts and character faces onto the HUD panel (they are 3D, see Stage 8) · moving the HUD panel with the adjust grip · in-VR settings · better antialiasing: SMAA in the headset program first, DLAA maybe later (D-028; FSR 3 needs DirectX 12, not possible here) · packaging
 ❌ Won't be done   First-person view, physics wand hands, full-body IK — dropped for good (D-039); tabletop is the only view
-❓ Need from you   Go-ahead for the Stage 10 installer
+❓ Need from you   PLAYTEST-10a · later: a licence for the mod's own code, and a yes before any download is published
 🐞 Open bugs   BUG-018 (sev-2): magic selection icon — blue ring confirmed; green ring confirmed (PLAYTEST-8i). BUG-020 (sev-2): game crash, probably while quitting to Windows, open · BUG-013 (sev-1): crash in the game's drawing code — safety net, never fired since · BUG-011 (sev-3): cutscene ghosting — same even clock on the flat screen, needs your check  · BUG-008 (sev-2) + BUG-001 (sev-3): judder — fix built, needs your headset check · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8
-▶ Next   You: say yes to the Stage 10 plan (installer first, then the opening-hour playthrough).
+▶ Next   You: PLAYTEST-10a (install from the download, then the opening hour; 12 items, 60-90 minutes, can be split).
 
 ---
 
@@ -141,7 +141,7 @@ Exit: no file editing ever needed. **Closed 2026-12-20** (PLAYTEST-9c).
 ### Stage 10 — Sweep and package
 - [ ] Play the opening hour of Year 1 end to end; left- and right-handed
 - [ ] Sim regression suite green; assertions clean
-- [ ] `dist/` installer, README, uninstall; credits for fear-vr (MIT)
+- [x] Installer, guide, uninstaller, credits: `tools/package.ps1` makes `dist/LegoHarryPotterVR-<version>.zip` (D-051). Not published.
 Exit: Phase 1 done.
 
 ## Phase 2 — First-person: dropped (D-039)

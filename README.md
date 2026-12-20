@@ -15,15 +15,15 @@ You play with motion controllers that work as a gamepad. Cutscenes, menus and sc
 
 ## Status (December 2026)
 
-Stages 0–4 are complete and have passed headset testing. Stage 8 (HUD and menus) is nearly finished; one headset check is left before it closes.
+Version 0.9.0. All planned features are built and have passed headset testing. What's left is a longer playthrough (Stage 10) before version 1.0.
 
 **Working, tested in the headset**
 - Stereo 3D picture at the headset's refresh rate, with the stutter and judder fixed.
 - Game camera view and table view: height, turn and scale settings, recentring, and a "Return To Play Area" fade.
 - Areas the game never drew for its camera fade to black at the edge of your view (adjustable).
-- Controllers as a virtual gamepad, left- or right-handed, with rumble.
+- Controllers as a virtual gamepad, left- or right-handed.
 - Depth-of-field and motion blur switched off; adjustable picture size and supersampling.
-- The 2D HUD (hearts, studs, character faces) on a panel that follows where you look.
+- The 2D HUD (studs, counters, prompts) on a panel that follows where you look. Hearts and character faces are still at the edge of your view.
 - A **VR Options** menu inside the game's pause menu: picture sharpness, view size, cutscene style and 3D strength, HUD panel, main hand, play area, reset.
 - Hold A to fast-forward cutscenes.
 - Cutscenes and the intros flat or as a 3D movie on the same screen, with adjustable 3D strength (pause menu > VR Options).
@@ -32,7 +32,7 @@ Stages 0–4 are complete and have passed headset testing. Stage 8 (HUD and menu
 
 **Not started yet**
 - Edge smoothing (SMAA).
-- Packaging: installer and release download (Stage 10).
+- A release download. The installer is built, but not published yet.
 
 **Dropped**
 - First-person view, physics hands and full-body tracking: they don't suit this game (decision D-039).
@@ -47,10 +47,10 @@ The full plan, test results, bug list and decision log are in [`docs/`](docs/). 
 
 ## Install and uninstall
 
-There's no release download yet. From a built copy:
+There's no release download yet. `tools\package.ps1` builds one: `dist\LegoHarryPotterVR-<version>.zip`, with `Install.cmd`, `Uninstall.cmd` and a guide. From a built copy:
 
 - Install: `tools\install.ps1`
-- Uninstall and check the game is back to stock: `tools\uninstall.ps1`
+- Uninstall, put back the game's own settings and check the game is back to stock: `tools\uninstall.ps1`
 - Safe mode (the mod loads but does nothing): create an empty file named `lhpvr_safe_mode` in the game folder.
 
 Settings are in `lhpvr.ini` in the game folder. Every feature can be switched on or off there; [`config/schema.json`](config/schema.json) lists them all.
