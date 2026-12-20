@@ -12,9 +12,9 @@ YOU NEED
 --------
 - LEGO Harry Potter: Years 1-4 from Steam (the original, not the remastered
   collection), run once without the mod so that it has made its settings file.
-- Windows 10 or 11, SteamVR, and a headset that works with it.
-  Made and tested on a Steam Frame. Other headsets should work but have not
-  been tried.
+- Windows 10 or 11 and SteamVR.
+- Any VR headset that supports SteamVR. Tested on a Steam Frame and a
+  Pimax Dream Air SLAM.
 - A strong graphics card. On an NVIDIA RTX 4090 it ran flawlessly. An AMD
   Ryzen AI Max+ 395 (APU) struggled at anything over 0.5 supersampling,
   the lowest setting.

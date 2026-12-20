@@ -17,7 +17,8 @@ Play the original 2010 PC release of *LEGO Harry Potter: Years 1-4* in VR. This 
 ### You need
 
 - The Steam version of the game (app 21130, build 660), started once without the mod.
-- Windows 10 or 11, SteamVR, and a SteamVR headset. Made and tested on a Steam Frame; other headsets should work but have not been tried.
+- Windows 10 or 11 and SteamVR.
+- Any VR headset that supports SteamVR. Tested on a Steam Frame and a Pimax Dream Air SLAM.
 
 ### Install
 

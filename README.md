@@ -41,7 +41,7 @@ The full plan, test results, bug list and decision log are in [`docs/`](docs/). 
 ## Requirements
 
 - The Steam version of the game (build 660), on Windows.
-- A SteamVR headset. It's developed on a Steam Frame with its wireless adapter.
+- Any VR headset that supports SteamVR. Tested on a Steam Frame and a Pimax Dream Air SLAM.
 - To build: Visual Studio 2022 (C++) and CMake.
 
 ## Performance
