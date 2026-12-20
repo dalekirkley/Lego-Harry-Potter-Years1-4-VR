@@ -33,6 +33,14 @@ constexpr float kSnapUnits = 8.0f;  // farther than this = teleport/level change
 
 SRWLOCK g_lock = SRWLOCK_INIT;
 bool g_active = false;
+// cutscene.screen_3d: cutscenes drawn once per eye from the game's own camera moved
+// sideways, shown on the flat screen (the host cuts the edges so that things at the
+// convergence distance sit at the screen).
+bool g_movie = false, g_movieSecond = false;
+float g_movieSide = 0.0f;         // this eye's sideways move, game units (+ = right)
+float g_movieBase[16];            // the game camera both eyes of a pair start from
+bool g_movieBaseOk = false;
+unsigned g_movieGen = 0;          // g_viewGen g_movieBase was last looked at for
 float g_view[16];  // camera world matrix to use this frame
 float g_tableYaw = 0.0f, g_gameYaw = 0.0f, g_turn = 0.0f;
 float g_speed = 0.0f;  // how fast the model slides under the viewer (room m/s, smoothed)
@@ -302,6 +310,7 @@ void OnPresent() {
     const bool startRecent = time_scale::RealTicks() - s_startTick < 1500;
     const bool event = cfg->GetBool("table.event_screen") && gameHolds && (fewCams || s_heldS >= 0.8f || startRecent);
     const bool story = camera_hook::InCutscene();
+    const bool cauldron = camera_hook::InCauldron();
     const bool screen = want && cfg->GetBool("table.cutscene_screen") && (story || event);
     static bool s_screen = false;
     if (screen != s_screen) {
@@ -312,6 +321,14 @@ void OnPresent() {
                                      : "cutscene over - back to play");
     }
     const bool active = want && g_anchorValid && !screen;
+    // 3D movie: only cutscenes, not the pause menu, menus or loading
+    const bool movie = screen && cfg->GetBool("cutscene.screen_3d") && ((story && !cauldron) || camera_hook::InLevelCutscene());
+    const float movieCrop = 0.017f * static_cast<float>(cfg->GetFloat("cutscene.screen_3d_strength"));
+    static bool s_movie = false;
+    if (movie != s_movie) {
+        s_movie = movie;
+        LOG_I("tabletop: 3D movie screen %s", movie ? "on (cutscene.screen_3d)" : "off");
+    }
     {
         // table slide speed in the room (a jump/teleport is a cut, not a slide)
         float v = 0.0f;
@@ -329,14 +346,15 @@ void OnPresent() {
             maxSpeed = 0.0f;
         }
     }
-    xr_bridge::SetWantStereo(active);
+    xr_bridge::SetWantStereo(active || movie);
+    xr_bridge::SetWantMovie(movie ? movieCrop : 0.0f);
     const xr_bridge::EyeTarget eye = xr_bridge::NextEye();
     const float scale = adj.scale;
     const float d = static_cast<float>(cfg->GetFloat("table.preview_distance_m"));
     const float h = static_cast<float>(cfg->GetFloat("table.preview_height_m"));
     float axes[9];
     if (eye.valid) table::XrQuatToLhAxes(eye.quat[0], eye.quat[1], eye.quat[2], eye.quat[3], axes);
-    if (eye.valid && eye.stereo && (!g_roomValid || eye.recenterGeneration != g_roomGeneration || RecenterRequested())) {
+    if (eye.valid && eye.stereo && !eye.movie && (!g_roomValid || eye.recenterGeneration != g_roomGeneration || RecenterRequested())) {
         const table::Vec3 head = table::XrToLh(eye.headPos[0], eye.headPos[1], eye.headPos[2]);
         g_room = table::PlaceTable(head, axes, d, h);
         g_headRef.center = head;
@@ -352,6 +370,19 @@ void OnPresent() {
     AcquireSRWLockExclusive(&g_lock);
     g_active = active;
     g_lensValid = false;
+    g_movie = movie && eye.valid && eye.stereo && eye.movie;
+    if (g_movie) {
+        // Far things end up `movieCrop` of the picture's width apart, things at the
+        // convergence distance not at all, whatever the shot's zoom.
+        float fov = 0.0f, hw = 0.0f;
+        float tanH = 0.6f;
+        if (camera_hook::UsedLens(fov, hw) && fov > 0.05f && hw > 0.05f) tanH = std::tan(0.5f * fov) / hw;
+        const float apart = 2.0f * tanH * static_cast<float>(cfg->GetFloat("cutscene.screen_3d_distance")) * movieCrop;
+        g_movieSide = (eye.eye == 0 ? -0.5f : 0.5f) * apart;
+        g_movieSecond = eye.second;
+    } else {
+        g_movieBaseOk = false;
+    }
     bool fadeSet = false;
     g_frameEye.store(g_active && eye.valid && eye.stereo ? eye.eye : -1);
     g_viewGen.fetch_add(1);
@@ -441,12 +472,18 @@ void OnPresent() {
 }
 
 int FrameEye() { return g_frameEye.load(); }
+bool MovieActive() {
+    AcquireSRWLockShared(&g_lock);
+    const bool m = g_movie;
+    ReleaseSRWLockShared(&g_lock);
+    return m;
+}
 unsigned ViewGeneration() { return g_viewGen.load(); }
 unsigned LastReplaceGeneration() { return g_lastReplaceGen.load(); }
 
 bool Active() {
     AcquireSRWLockShared(&g_lock);
-    const bool a = g_active;
+    const bool a = g_active || g_movie;
     ReleaseSRWLockShared(&g_lock);
     return a;
 }
@@ -454,6 +491,34 @@ bool Active() {
 void Replace(const float* gameCam, const float* frameMain, float* out) {
     if (live_config::Get()->GetBool("table.debug_game_view")) {  // BUG-010 test
         memcpy(out, gameCam, 16 * sizeof(float));
+        return;
+    }
+    if (MovieActive()) {
+        AcquireSRWLockExclusive(&g_lock);
+        const unsigned gen = g_viewGen.load();
+        g_lastReplaceGen.store(gen);
+        if (gen != g_movieGen || !g_movieBaseOk) {
+            g_movieGen = gen;
+            // The second eye starts from the same camera as the first (a moving camera
+            // would otherwise add false depth), except across a cut.
+            const float dx = g_movieBase[12] - frameMain[12], dy = g_movieBase[13] - frameMain[13], dz = g_movieBase[14] - frameMain[14];
+            const float fwd = g_movieBase[8] * frameMain[8] + g_movieBase[9] * frameMain[9] + g_movieBase[10] * frameMain[10];
+            const bool same = g_movieBaseOk && dx * dx + dy * dy + dz * dz < 0.25f && fwd > 0.995f;
+            if (!g_movieSecond || !same) memcpy(g_movieBase, frameMain, sizeof(g_movieBase));
+            g_movieBaseOk = true;
+        }
+        float view[16];
+        memcpy(view, g_movieBase, sizeof(view));
+        for (int i = 0; i < 3; ++i) view[12 + i] += view[i] * g_movieSide;
+        ReleaseSRWLockExclusive(&g_lock);
+        if (memcmp(gameCam, frameMain, 16 * sizeof(float)) == 0) {
+            memcpy(out, view, sizeof(view));
+        } else {
+            float inv[16], rel[16];
+            InvertRigid(inv, frameMain);
+            MatMul(rel, gameCam, inv);
+            MatMul(out, rel, view);
+        }
         return;
     }
     AcquireSRWLockShared(&g_lock);

@@ -73,12 +73,14 @@ std::atomic<bool> g_open{false};
 uint32_t g_lastDraw = 0;         // real ms of the last pause-menu draw
 bool g_dirty = false;            // values changed since the last save
 
-enum Row { kRowSs, kRowWindow, kRowFree, kRowBack, kRowCount };
+enum Row { kRowSs, kRowWindow, kRowFree, kRowMovie, kRowBack, kRowCount };
 char g_text[kRowCount][48];
 
 constexpr const char* kEntry = "VR Options";
 
 bool FreeCamera() { return live_config::Get()->GetString("play.view") == "table"; }
+
+bool Movie3D() { return live_config::Get()->GetBool("cutscene.screen_3d"); }
 
 void SaveIfDirty() {
     if (!g_dirty) return;
@@ -110,6 +112,10 @@ void Change(int row, int dir) {
         const bool on = !FreeCamera();
         live_config::Save({{"play.view", on ? "table" : "game_camera"}});
         LOG_I("vr_options: free camera %s", on ? "on (table view)" : "off (game camera)");
+    } else if (row == kRowMovie) {
+        const bool on = !Movie3D();
+        live_config::Save({{"cutscene.screen_3d", on ? "true" : "false"}});
+        LOG_I("vr_options: cutscenes %s", on ? "as a 3D movie" : "flat");
     }
 }
 
@@ -119,6 +125,7 @@ void BuildRows() {
     snprintf(g_text[kRowSs], sizeof(g_text[0]), "Supersampling  %.1f", ss);
     snprintf(g_text[kRowWindow], sizeof(g_text[0]), "View Box  %.2f", w);
     snprintf(g_text[kRowFree], sizeof(g_text[0]), "Free Camera  %s", FreeCamera() ? "On" : "Off");
+    snprintf(g_text[kRowMovie], sizeof(g_text[0]), "Cutscenes  %s", Movie3D() ? "3D Movie" : "Flat");
     snprintf(g_text[kRowBack], sizeof(g_text[0]), "Back");
 }
 
@@ -179,7 +186,7 @@ void __cdecl HookPauseControl(uint8_t* menu) {
     if (g_open.load()) {
         if (chosen) {
             chosen = 0;
-            if (sel == kRowFree) Change(kRowFree, 1);
+            if (sel == kRowFree || sel == kRowMovie) Change(sel, 1);
             else if (sel == kRowBack) Close(menu, "Back");
         }
         return;  // the game's own actions never run on our rows
@@ -274,7 +281,7 @@ void FilterPad(XINPUT_GAMEPAD& pad) {
         heldDir = dir;
         heldSince = lastRepeat = now;
         if (dir && row >= 0) Change(row, dir);
-    } else if (dir && row != kRowFree && now - heldSince > 400 && now - lastRepeat > 120) {
+    } else if (dir && row != kRowFree && row != kRowMovie && now - heldSince > 400 && now - lastRepeat > 120) {
         lastRepeat = now;
         Change(row, dir);
     }

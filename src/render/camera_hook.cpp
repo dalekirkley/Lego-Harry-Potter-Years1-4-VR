@@ -587,6 +587,16 @@ bool NonInteractive() {
     return cams != 0 && cams < kGameplayCameras && CamerasLastFrame() < kGameplayCameras;
 }
 
+bool InCauldron() {  // drawing thread, every frame (tabletop and cutscene_ff both ask each Present)
+    static view_align::CauldronTracker tracker;
+    return tracker.Update(g_stableCalls.load(), g_stableCameras.load());
+}
+
+bool InLevelCutscene() {
+    const unsigned cams = g_stableCameras.load(), now = CamerasLastFrame();
+    return cams >= 8 && cams <= 9 && now >= 8 && now <= 9;
+}
+
 bool InCutscene() {
     // story cutscenes: 14 or 12 BuildView calls, 7 cameras; the pause menu is
     // 17/7, menus 16/7, loading 16/10, title 10-11/5 (D-006, 2026-12-12 logs)

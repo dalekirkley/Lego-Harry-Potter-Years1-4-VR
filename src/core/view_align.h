@@ -42,6 +42,20 @@ inline bool IsCutscenePattern(unsigned calls, unsigned cams) {
     return cams != 0 && cams <= 7 && calls >= 12 && calls <= 15;
 }
 
+// The spinning-cauldron loading screen draws like a short cutscene (12 views, 7
+// cameras) but always follows the 5-camera loading screen (10 views); story
+// cutscenes are 14 views (logs 2026-12-16..19, photographed 2026-12-19). Feed it
+// the stable pattern every frame; true while the cauldron shows.
+struct CauldronTracker {
+    bool from5 = false;
+    bool Update(unsigned calls, unsigned cams) {
+        if (cams == 0) return false;
+        if (cams <= 5) from5 = true;
+        else if (!(cams <= 7 && calls >= 12 && calls <= 13)) from5 = false;
+        return from5 && cams > 5;
+    }
+};
+
 enum class Reason { None, NewArea, ControlTaken, ControlBack, CameraCut, Drift };
 
 inline const char* ReasonText(Reason r) {

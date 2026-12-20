@@ -26,10 +26,11 @@ Stages 0–4 are complete and have passed headset testing. Stage 8 (HUD and menu
 - The 2D HUD (hearts, studs, character faces) on a panel that follows where you look.
 - A **VR Options** menu inside the game's pause menu.
 - Hold A to fast-forward cutscenes.
+- Cutscenes flat or as a 3D movie on the same screen (pause menu > VR Options > Cutscenes). New, not yet tested in a headset.
 
 **Built, waiting for a headset check**
 - Spell-target rings (the blue ring when you hold X, and the green rings on things you can use magic on) drawn on their target instead of floating in front of your eyes. They also stay put when you move your head (BUG-018).
-- Hold-A fast-forward works only in story cutscenes, not in the opening intro, the menus or the loading screen.
+- Hold-A fast-forward works in cutscenes, not in the opening intro, the menus or the loading screen.
 
 **Not started yet**
 - A full in-VR settings menu (Stage 9).

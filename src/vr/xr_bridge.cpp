@@ -68,7 +68,10 @@ struct FrameJob {
     Kind kind = Kind::None;
     int eye = 0;
     FearVrRenderRequest req{};
+    float movie = 0.0f;  // > 0: 3D movie frame (cutscene.screen_3d), the host's crop
 };
+std::atomic<float> g_wantMovie{0.0f};
+float g_slotMovie[FEARVR_SLOTS_PER_EYE] = {};  // set before the pair's last eye is queued
 FrameJob g_job;            // what the frame being drawn right now was set up for
 EyeTarget g_next;          // published to the camera code for the next frame
 int g_pairSlot = -1;       // slot index holding the left eye while the right is drawn
@@ -503,6 +506,11 @@ void MarkReady(int i, uint64_t frameId) {
         s.frameId = frameId;
         s.generation = g_generation;
         s.camera = g_fade[e];  // flags 0 = no fade (host ignores it)
+        if (g_slotMovie[i] > 0.0f) {  // 3D movie frame (host patch 0012)
+            s.camera = {};
+            s.camera.flags = FEARVR_GCF_LHPVR_MOVIE;
+            s.camera.pose.px = g_slotMovie[i];
+        }
     }
     ReleaseSRWLockShared(&g_fadeLock);
     MemoryBarrier();
@@ -717,16 +725,19 @@ bool Enqueue(IDirect3DDevice9* game, int buf, int slot, int eye, bool both, bool
     if (!IssueReadback(game, buf)) return false;
     return QueueJob(buf, slot, eye, both, publish, frameId, false);
 }
-void SetNext(Kind kind, int eye, const FearVrRenderRequest& req) {
+void SetNext(Kind kind, int eye, const FearVrRenderRequest& req, float movie = 0.0f) {
     AcquireSRWLockExclusive(&g_lock);
     g_job.kind = kind;
     g_job.eye = eye;
     g_job.req = req;
+    g_job.movie = movie;
     EyeTarget t;
     if (kind != Kind::None) {
         t.valid = true;
         t.stereo = kind == Kind::Stereo;
         t.eye = eye;
+        t.movie = movie > 0.0f;
+        t.second = t.stereo && eye != g_pairFirst;
         const FearVrEyeView& v = req.eye[eye];
         t.pos[0] = v.pose.px, t.pos[1] = v.pose.py, t.pos[2] = v.pose.pz;
         t.quat[0] = v.pose.qx, t.quat[1] = v.pose.qy, t.quat[2] = v.pose.qz, t.quat[3] = v.pose.qw;
@@ -953,6 +964,7 @@ void OnPresent(IDirect3DDevice9* game) {
     if (job.kind == Kind::Stereo) {
         if (job.eye == g_pairFirst) {
             g_pairSlot = ClaimSlot();
+            if (g_pairSlot >= 0) g_slotMovie[g_pairSlot] = job.movie;
             if (!Enqueue(game, 0, g_pairSlot, job.eye, false, false, job.req.frameId)) {
                 ReleaseSlot(g_pairSlot);
                 g_pairSlot = -1;
@@ -960,7 +972,10 @@ void OnPresent(IDirect3DDevice9* game) {
                 finished = job.req.frameId;  // still wait for the next headset frame (never race)
             }
         } else if (g_pairSlot >= 0) {
-            if (!Enqueue(game, 1, g_pairSlot, job.eye, false, true, job.req.frameId)) {
+            // switched between the headset view and the 3D movie screen while this eye was
+            // drawn: the two pictures don't belong together - don't show the pair
+            const bool mixed = (g_wantMovie.load() > 0.0f) != (job.movie > 0.0f);
+            if (mixed || !Enqueue(game, 1, g_pairSlot, job.eye, false, true, job.req.frameId)) {
                 Drain();  // let the left eye's job finish, then give the slot back
                 g_slotFailed[g_pairSlot] = false;
                 ReleaseSlot(g_pairSlot);
@@ -972,6 +987,7 @@ void OnPresent(IDirect3DDevice9* game) {
         }
     } else if (job.kind == Kind::Mono) {
         const int slot = ClaimSlot();
+        if (slot >= 0) g_slotMovie[slot] = 0.0f;
         if (!Enqueue(game, 0, slot, 0, true, true, job.req.frameId)) {
             ReleaseSlot(slot);
             ++g_dropped;
@@ -984,7 +1000,8 @@ void OnPresent(IDirect3DDevice9* game) {
     // 2) set up the next frame
     FearVrRenderRequest req{};
     const bool stereo = g_wantStereo.load();
-    if (!stereo && g_pairSlot >= 0) {
+    const float movie = stereo ? g_wantMovie.load() : 0.0f;
+    if (g_pairSlot >= 0 && (!stereo || (movie > 0.0f) != (job.movie > 0.0f))) {
         // switched to the flat screen between the two eyes (pause, cutscene): the
         // right eye will never come, so give the half-written pair back. Before
         // this fix each such switch leaked a slot; after a few the game ran
@@ -997,9 +1014,9 @@ void OnPresent(IDirect3DDevice9* game) {
         g_lastDone = finished;
         LOG_D("xr_bridge: half-drawn pair given back (switched to the flat screen)");
     }
-    SetFlag(FEARVR_BF_STEREO_ACTIVE, stereo);
+    SetFlag(FEARVR_BF_STEREO_ACTIVE, stereo && movie <= 0.0f);  // movie pairs go on the flat screen
     if (stereo && job.kind == Kind::Stereo && job.eye == g_pairFirst && g_pairSlot >= 0) {
-        SetNext(Kind::Stereo, 1 - g_pairFirst, job.req);  // other eye of the same headset frame
+        SetNext(Kind::Stereo, 1 - g_pairFirst, job.req, job.movie);  // other eye of the same headset frame
         return;
     }
     if (stereo) {
@@ -1041,7 +1058,7 @@ void OnPresent(IDirect3DDevice9* game) {
                     LOG_I("xr_bridge: right eye picture ring step %s (vr.right_eye_buffer_step)", step.c_str());
                 }
             }
-            SetNext(Kind::Stereo, first, req);
+            SetNext(Kind::Stereo, first, req, movie);
         }
         else
             SetNext(Kind::None, 0, {});
@@ -1083,6 +1100,7 @@ EyeTarget NextEye() {
 }
 
 void SetWantStereo(bool want) { g_wantStereo = want; }
+void SetWantMovie(float crop) { g_wantMovie = crop; }
 
 void SetEyeFade(int eye, bool on, const float q[4], float gameTanX, float gameTanY, float width, float eyeTanX,
                 float eyeTanY, float window, float away) {

@@ -26,6 +26,8 @@ unsigned StableCameras();
 bool NonInteractive();
 // A story cutscene is playing (narrower than NonInteractive: not the pause
 // menu, menus or loading).
+bool InLevelCutscene();  // scripted event while playing: 8-9 cameras (menus 7, loading 10, gameplay 14+)
+bool InCauldron();       // the spinning-cauldron loading screen (looks like a cutscene to InCutscene)
 bool InCutscene();
 unsigned StableCalls();
 // The game's main scene camera (world matrix, before any override) as of the

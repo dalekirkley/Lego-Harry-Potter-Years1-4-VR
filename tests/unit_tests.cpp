@@ -397,6 +397,13 @@ int main() {
         CHECK(IsCutscenePattern(14, 7) && IsCutscenePattern(12, 7));
         CHECK(!IsCutscenePattern(17, 7) && !IsCutscenePattern(16, 7) && !IsCutscenePattern(16, 10));  // pause, menu, loading
         CHECK(!IsCutscenePattern(22, 14) && !IsCutscenePattern(28, 22) && !IsCutscenePattern(0, 0));     // gameplay, none
+        {   // loading cauldron: 12 / 7 straight after 10 / 5, until anything else shows
+            CauldronTracker c;
+            CHECK(!c.Update(14, 7) && !c.Update(12, 7));                       // cutscene / menu fade
+            CHECK(!c.Update(10, 5) && c.Update(12, 7) && c.Update(0, 0) == false && c.Update(12, 7));
+            CHECK(!c.Update(17, 10) && !c.Update(12, 7));                      // loaded
+            CHECK(!c.Update(10, 5) && !c.Update(14, 7) && !c.Update(12, 7));   // story cutscene after loading
+        }
         CHECK(std::fabs(AngleDiff(170.0f * kDeg, -170.0f * kDeg) - (-20.0f * kDeg)) < 1e-4f);
         State s;
         CHECK(Update(s, 0.0f, {0, 0, 0}, false, false, 0.0f, dt) == Reason::None);  // first frame: init

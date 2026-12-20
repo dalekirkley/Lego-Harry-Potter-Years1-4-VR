@@ -30,6 +30,8 @@ struct EyeTarget {
     bool valid = false;
     bool stereo = false;      // false: flat screen (both eyes get the same image)
     int eye = 0;              // 0 left, 1 right
+    bool movie = false;       // stereo pair for the flat screen (cutscene.screen_3d), not for the headset view
+    bool second = false;      // second eye of its pair
     float pos[3] = {};        // OpenXR pose of that eye (metres, right-handed)
     float quat[4] = {0, 0, 0, 1};
     float fov[4] = {};        // left, right, up, down (radians)
@@ -40,6 +42,9 @@ EyeTarget NextEye();
 
 // The game wants stereo for the coming frames (gameplay view is active).
 void SetWantStereo(bool want);
+// cutscene.screen_3d: pairs from now on are 3D movie frames shown on the flat
+// screen; crop = share of the width the host cuts off per eye. 0 = not a movie.
+void SetWantMovie(float crop);
 // play.outside_view_fade: what the host darkens in this eye's picture -
 // q rotates eye view space into game-camera space; tans are tan(half fov).
 void SetEyeFade(int eye, bool on, const float q[4], float gameTanX, float gameTanY, float width, float eyeTanX,

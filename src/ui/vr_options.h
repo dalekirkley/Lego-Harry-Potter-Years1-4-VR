@@ -7,7 +7,7 @@
 // before the last entry (Quit Game) and, when it is chosen, show our own rows
 // in the same menu with the same cursor:
 //   Supersampling (left/right), View Box (left/right), Free Camera (left/right
-//   or A), Back (A). B also goes back to the pause menu.
+//   or A), Cutscenes Flat/3D Movie (left/right or A), Back (A). B also goes back to the pause menu.
 // Game functions found at runtime (D-005), build 660, checked by code bytes.
 #include <windows.h>
 #include <xinput.h>

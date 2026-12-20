@@ -251,6 +251,15 @@ Notes: supersampling applies to the headset at once, but the game's own picture 
 ## D-039 — No first-person view, ever (2026-12-14)
 **Decision (user):** "I don't think a first person view will ever work, lose that." Phase 2 (first-person: head on the character, wand hands, gesture casting, IK) is dropped, not deferred. Replaces the "revisit as Phase 2" notes in D-001 and the wand-pointer decision. Tabletop is the whole mod; after Stage 10 the work is polish and bugs only.
 
+## D-048 — Cutscenes as a 3D movie (2026-12-19)
+**Request (user):** a VR menu choice: cutscenes on the flat screen as now, or like a 3D movie - still on a screen, but with real depth.
+**Decision (Claude):** `cutscene.screen_3d` (default off), VR Options > "Cutscenes Flat / 3D Movie". While a story or in-level cutscene plays, each headset frame gets two game frames, drawn from the game's own camera moved sideways; both start from the same camera so camera moves add no false depth (except across a cut). The headset program shows each eye its own picture on the same 2.4 x 1.35 m screen and cuts 1.7 % off opposite edges (host patch 0012), which puts things `cutscene.screen_3d_distance` (1.2 game units) away at the screen and the far distance 4 cm apart, whatever the zoom. `cutscene.screen_3d_strength` scales it. Pause menu, menus and the loading cauldron stay flat. 3.0 units was tried first: Dumbledore's close-up came out about 60 cm from the face, so 1.2 (most of the scene behind the screen).
+**Not checked:** the headset side (two pictures on the screen) - needs the headset.
+
+## D-047 — Fast-forward every cutscene; cauldron told apart (2026-12-19)
+**Request (user):** all cutscenes fast-forward, seen or not; only the intro, start menu and spinning cauldron do not.
+**Decision (Claude):** replaces D-043's "gameplay seen once" with "the first main menu (16 views / 7 cameras) has shown". In-level cutscenes (8-9 cameras) count too. The cauldron draws 12 / 7 like a short cutscene but always follows the 10 / 5 loading screen (photographed); `view_align::CauldronTracker`, unit-tested.
+
 ## D-046 — Each ring picks its camera model from where the two eyes' lines meet (2026-12-16)
 **Context:** PLAYTEST-8h: green (small, selected-object) ring right in the right eye, wrong in the left; blue ring right in both. The game finds the blue ring's screen spot with the previous frame's camera but the small ring's with the current frame's.
 **Decision (Claude):** for every ring draw both lines of sight (previous-frame and this-frame camera) are worked out; where this eye's previous-frame line meets the other eye's (consecutive frames) votes: in front = previous-frame model, behind = this-frame model. No new flag (part of `render.target_ring_depth`). Also from this round: nearest probe hit of the last 200 ms; snapshots log the rings of that moment.
