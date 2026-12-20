@@ -251,6 +251,9 @@ Notes: supersampling applies to the headset at once, but the game's own picture 
 ## D-039 — No first-person view, ever (2026-12-14)
 **Decision (user):** "I don't think a first person view will ever work, lose that." Phase 2 (first-person: head on the character, wand hands, gesture casting, IK) is dropped, not deferred. Replaces the "revisit as Phase 2" notes in D-001 and the wand-pointer decision. Tabletop is the whole mod; after Stage 10 the work is polish and bugs only.
 
+## D-053 — Publish 0.9.0 under the MIT License (2026-12-20)
+**Decision (user):** publish on GitHub. The notes list the VR options and VR buttons only, not the game's own controls, and say: flawless on an RTX 4090, struggled over 0.5 supersampling on an AMD 395+ APU. MIT was Claude's suggestion, named before the user went ahead.
+
 ## D-052 — Stage 10 closed without a confirmed long playthrough (2026-12-20)
 **Decision (user):** "Close it anyway".
 **Context:** the user reported "installer works and the opening hour played fine", but this PC had no game session, mod log or new save after Claude's own test ended at 09:50. Told so, the user chose to close the stage.

@@ -24,6 +24,7 @@ $list = [ordered]@{
     'packaging\files\uninstall.ps1'          = 'files\uninstall.ps1'
     'build\bin\Release\d3d9.dll'             = 'files\d3d9.dll'
     'build-host\bin\Release\lhpvr-host.exe'  = 'files\lhpvr-host.exe'
+    'LICENSE'                                = 'licences\LICENSE.txt'
     'THIRD_PARTY_NOTICES.md'                 = 'licences\THIRD_PARTY_NOTICES.txt'
     'third_party\fear-vr\LICENSE'            = 'licences\fear-vr LICENSE.txt'
     'third_party\minhook\LICENSE.txt'        = 'licences\MinHook LICENSE.txt'
