@@ -19,3 +19,5 @@ Reset (do this last, and note your own numbers first)
 9. Quit the game with "Exit To Windows", start it again. Are your numbers still there? Did it close without an error message?
 
 Results:
+2026-12-20 (user): "lets make the 3D movie option apply to the game intros as well, and lets make the 3D strength adjustable. Everything else is great." Passed, with those two changes (D-050, PLAYTEST-9c).
+- Log 08:56-09:01: HUD Distance 1.0 and HUD Size 1.0 chosen; 3D Movie Depth row not used. Session ended at the main menu, no crash file.

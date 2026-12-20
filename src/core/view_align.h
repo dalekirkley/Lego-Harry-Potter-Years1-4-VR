@@ -56,6 +56,18 @@ struct CauldronTracker {
     }
 };
 
+// The intros after the game starts (studio logos and the potions class scene):
+// 10-11 views / 5 cameras until the main menu (16 / 7) or gameplay first shows.
+// Later 10 / 5 screens are black loading screens. Feed it the stable pattern
+// every frame; true while an intro shows.
+struct IntroTracker {
+    bool over = false;
+    bool Update(unsigned calls, unsigned cams) {
+        if (cams > 5) over = true;
+        return !over && cams != 0 && calls >= 10 && calls <= 11;
+    }
+};
+
 enum class Reason { None, NewArea, ControlTaken, ControlBack, CameraCut, Drift };
 
 inline const char* ReasonText(Reason r) {

@@ -592,6 +592,11 @@ bool InCauldron() {  // drawing thread, every frame (tabletop and cutscene_ff bo
     return tracker.Update(g_stableCalls.load(), g_stableCameras.load());
 }
 
+bool InIntro() {  // drawing thread, every frame (tabletop asks each Present)
+    static view_align::IntroTracker tracker;
+    return tracker.Update(g_stableCalls.load(), g_stableCameras.load());
+}
+
 bool InLevelCutscene() {
     const unsigned cams = g_stableCameras.load(), now = CamerasLastFrame();
     return cams >= 8 && cams <= 9 && now >= 8 && now <= 9;

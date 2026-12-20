@@ -27,6 +27,7 @@ bool NonInteractive();
 // A story cutscene is playing (narrower than NonInteractive: not the pause
 // menu, menus or loading).
 bool InLevelCutscene();  // scripted event while playing: 8-9 cameras (menus 7, loading 10, gameplay 14+)
+bool InIntro();          // studio logos and intro scene, before the first main menu
 bool InCauldron();       // the spinning-cauldron loading screen (looks like a cutscene to InCutscene)
 bool InCutscene();
 unsigned StableCalls();

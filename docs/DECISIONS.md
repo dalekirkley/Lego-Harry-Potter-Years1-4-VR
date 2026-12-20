@@ -251,6 +251,12 @@ Notes: supersampling applies to the headset at once, but the game's own picture 
 ## D-039 — No first-person view, ever (2026-12-14)
 **Decision (user):** "I don't think a first person view will ever work, lose that." Phase 2 (first-person: head on the character, wand hands, gesture casting, IK) is dropped, not deferred. Replaces the "revisit as Phase 2" notes in D-001 and the wand-pointer decision. Tabletop is the whole mod; after Stage 10 the work is polish and bugs only.
 
+## D-050 — Intros in 3D too; "3D Strength" row (2026-12-20)
+**Decision (user):** the 3D Movie option also covers the game's intros, and the 3D strength must be adjustable.
+**Facts:** the intros (studio logos, potions class scene) are drawn live by the game: 10-11 views / 5 cameras until the first main menu. The strength row was already there as "3D Movie Depth" but the log shows it was never used, so the name was not clear.
+**Decision (Claude):** `camera_hook::InIntro` (until the first main menu; later 5-camera screens are loading screens). Intros have their own screen distance, `cutscene.screen_3d_intro_distance` = 0.36, because they are filmed 3-4 times closer: with 1.2 the logos stood 10-12 % of the width apart, now 3-4 %. Row renamed "3D Strength", steps of 0.1 from 0.1 to 1.5. No higher: far things would be wider apart than the eyes. Intros still do not fast-forward (D-047).
+**Correction to D-048's measurements:** the script used then could not see shifts above 1.56 % of the width. Measured again, close-ups in normal cutscenes reach about 7 % (before the 1.7 % crop). Left as is: the user likes it, and 3D Strength lowers it.
+
 ## D-049 — Stage 9: player settings on two pages of VR Options (2026-12-19)
 **Decision (user):** build the proposed list: 3D movie depth, HUD on/off, HUD distance, HUD size, main hand, Return To Play Area, reset to defaults. Developer and diagnostic settings stay in lhpvr.ini; no profiles.
 **Decision (Claude):** two pages of seven lines (second page: "HUD And Controls"), because twelve lines on one page ran over the game's own score and item counters. Back or B goes page 2 -> page 1 -> pause menu. Reset asks "Press A Again To Reset"; moving off the line cancels. It resets every line of the menu, not the table's height, turn and size.

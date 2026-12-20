@@ -404,6 +404,13 @@ int main() {
             CHECK(!c.Update(17, 10) && !c.Update(12, 7));                      // loaded
             CHECK(!c.Update(10, 5) && !c.Update(14, 7) && !c.Update(12, 7));   // story cutscene after loading
         }
+        {
+            IntroTracker t;
+            CHECK(!t.Update(0, 0) && t.Update(11, 5) && t.Update(10, 5) && t.Update(11, 5));  // logos, intro scene
+            CHECK(!t.Update(16, 7) && !t.Update(10, 5) && !t.Update(11, 5));                  // main menu: later loading screens don't count
+            IntroTracker s2;
+            CHECK(s2.Update(10, 5) && !s2.Update(12, 7) && !s2.Update(10, 5));                // skipped into the cauldron
+        }
         CHECK(std::fabs(AngleDiff(170.0f * kDeg, -170.0f * kDeg) - (-20.0f * kDeg)) < 1e-4f);
         State s;
         CHECK(Update(s, 0.0f, {0, 0, 0}, false, false, 0.0f, dt) == Reason::None);  // first frame: init

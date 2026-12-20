@@ -321,8 +321,9 @@ void OnPresent() {
                                      : "cutscene over - back to play");
     }
     const bool active = want && g_anchorValid && !screen;
-    // 3D movie: only cutscenes, not the pause menu, menus or loading
-    const bool movie = screen && cfg->GetBool("cutscene.screen_3d") && ((story && !cauldron) || camera_hook::InLevelCutscene());
+    // 3D movie: cutscenes and the intros, not the pause menu, menus or loading
+    const bool intro = camera_hook::InIntro();
+    const bool movie = screen && cfg->GetBool("cutscene.screen_3d") && ((story && !cauldron) || intro || camera_hook::InLevelCutscene());
     const float movieCrop = 0.017f * static_cast<float>(cfg->GetFloat("cutscene.screen_3d_strength"));
     static bool s_movie = false;
     if (movie != s_movie) {
@@ -377,7 +378,7 @@ void OnPresent() {
         float fov = 0.0f, hw = 0.0f;
         float tanH = 0.6f;
         if (camera_hook::UsedLens(fov, hw) && fov > 0.05f && hw > 0.05f) tanH = std::tan(0.5f * fov) / hw;
-        const float apart = 2.0f * tanH * static_cast<float>(cfg->GetFloat("cutscene.screen_3d_distance")) * movieCrop;
+        const float apart = 2.0f * tanH * static_cast<float>(cfg->GetFloat(intro ? "cutscene.screen_3d_intro_distance" : "cutscene.screen_3d_distance")) * movieCrop;
         g_movieSide = (eye.eye == 0 ? -0.5f : 0.5f) * apart;
         g_movieSecond = eye.second;
     } else {

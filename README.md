@@ -24,9 +24,9 @@ Stages 0–4 are complete and have passed headset testing. Stage 8 (HUD and menu
 - Controllers as a virtual gamepad, left- or right-handed, with rumble.
 - Depth-of-field and motion blur switched off; adjustable picture size and supersampling.
 - The 2D HUD (hearts, studs, character faces) on a panel that follows where you look.
-- A **VR Options** menu inside the game's pause menu: picture sharpness, view size, cutscene style and depth, HUD panel, main hand, play area, reset. The HUD, hand, play area, depth and reset rows are new and not yet tested in a headset.
+- A **VR Options** menu inside the game's pause menu: picture sharpness, view size, cutscene style and 3D strength, HUD panel, main hand, play area, reset.
 - Hold A to fast-forward cutscenes.
-- Cutscenes flat or as a 3D movie on the same screen (pause menu > VR Options > Cutscenes). Tested in a headset.
+- Cutscenes and the intros flat or as a 3D movie on the same screen, with adjustable 3D strength (pause menu > VR Options). Cutscenes tested in a headset; the intros not yet.
 
 **Built, waiting for a headset check**
 - Spell-target rings (the blue ring when you hold X, and the green rings on things you can use magic on) drawn on their target instead of floating in front of your eyes. They also stay put when you move your head (BUG-018).

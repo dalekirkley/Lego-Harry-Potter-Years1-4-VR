@@ -17,6 +17,7 @@ Verified:
 ### BUG-020 — Game crash while loading after a cutscene
 Severity: sev-2  Stage: 8  Status: open - first seen 2026-12-16  Reported: crash log (user's PLAYTEST-8h session; not mentioned by the user)
 21:23:54, about a minute after the snapshots: a story cutscene, a menu (16 views / 7 cameras), A pressed, a load (16 / 10), then an access violation reading address 0 in the game's own code at LEGOHarryPotter.exe+56B359 (edi held the text "DXT1": a texture being loaded). Minidump crash-20261216-212354.dmp. Not seen before at this address. 2026-12-19: same address again 2026-12-18 19:23:03. The sessions around it end the same way: main menu, stick, A, stick up, A within a second - which fits choosing "Exit To Windows" and confirming. So probably a crash while the game is closing (no progress at risk). Next: ask the user to confirm.
+2026-12-20: the sessions of 2026-12-19 20:58 and 2026-12-20 09:01 ended at the main menu the same way without a crash file. Not seen since 2026-12-18.
 
 ### BUG-019 — Slight camera shake in the right eye
 Severity: sev-2 (possible comfort issue)  Stage: 8  Status: open, cause not found in the mod yet  Reported: 2026-12-14 (user, PLAYTEST-8c: "a new bug is a slight camera shake in the right eye view")

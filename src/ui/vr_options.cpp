@@ -185,7 +185,7 @@ void Change(int row, int dir) {
         live_config::Save({{"cutscene.screen_3d", on ? "true" : "false"}});
         LOG_I("vr_options: cutscenes %s", on ? "as a 3D movie" : "flat");
     } else if (row == kRowDepth) {
-        Step("cutscene.screen_3d_strength", 0.25f, dir, 0.25f, 1.5f);
+        Step("cutscene.screen_3d_strength", 0.1f, dir, 0.1f, 1.5f);
     } else if (row == kRowHud) {
         const bool on = !HudOn();
         live_config::Save({{"hud.panel", "true"}, {"hud.panel_show", on ? "true" : "false"}});
@@ -213,7 +213,7 @@ void BuildRows() {
     snprintf(g_text[kRowFree], sizeof(g_text[0]), "Free Camera  %s", FreeCamera() ? "On" : "Off");
     snprintf(g_text[kRowMovie], sizeof(g_text[0]), "Cutscenes  %s", Movie3D() ? "3D Movie" : "Flat");
     const auto cfg = live_config::Get();
-    snprintf(g_text[kRowDepth], sizeof(g_text[0]), "3D Movie Depth  %.2f", cfg->GetFloat("cutscene.screen_3d_strength"));
+    snprintf(g_text[kRowDepth], sizeof(g_text[0]), "3D Strength  %.1f", cfg->GetFloat("cutscene.screen_3d_strength"));
     snprintf(g_text[kRowHud], sizeof(g_text[0]), "HUD  %s", HudOn() ? "On" : "Off");
     snprintf(g_text[kRowHudDist], sizeof(g_text[0]), "HUD Distance  %.1f", cfg->GetFloat("hud.panel_distance"));
     snprintf(g_text[kRowHudSize], sizeof(g_text[0]), "HUD Size  %.1f", cfg->GetFloat("hud.panel_width"));
