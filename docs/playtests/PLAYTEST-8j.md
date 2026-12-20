@@ -19,3 +19,7 @@ Cinema screen
 9. Walk through a few doors. Does the screen ever flash up when it shouldn't?
 
 Results:
+2026-12-19 (user): "done, 3D movie works and cutscenes fast forward now".
+- Fast-forward and 3D movie: passed. Nothing said about comfort or depth strength (item 6).
+- Items 8-9 (cinema screen speed, flashes at doors): not mentioned, asked again.
+- Log 20:42-20:58: fast-forward on and off, Cutscenes row switched 3D / flat / 3D (left on 3D Movie), no crash file. The session ends at the main menu after an A press, the same kind of ending as the BUG-020 crashes, without a crash this time.
