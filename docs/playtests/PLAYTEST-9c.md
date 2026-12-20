@@ -8,3 +8,6 @@ Setup: Cutscenes must be on 3D Movie (yours is). If you feel warm, sweaty or diz
 4. Does the main menu still look normal (flat)?
 
 Results:
+2026-12-20 (user): "done, intros are in 3D and strength adjusts". Passed; Stage 9 closed.
+- Comfort and the main menu (items 2 and 4) not mentioned. 3D Strength left at 1.5.
+- Log 09:31-09:36: no crash, 0 hitches. fall_log: 32 "fell" lines, all from one spot (1.1 11.8 -8.4) about 20 units straight down, in the dormitory area; the same in Claude's tests there since 2026-12-19. Looks like scenery pouring out, not the flung objects of BUG-010. Watch it.
