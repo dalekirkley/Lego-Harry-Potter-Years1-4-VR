@@ -11,9 +11,9 @@ Mode: agentic | Gate: hard | Stage 10 of 10 (Stage 0 passed 2026-12-08, Stages 1
 ✅ Done   BUG-008 stutter fixed (user: "All stuttering, including cutscenes, is gone")
 ⬜ Not started   Table grabbing (5T) · wand pointer (6T) · hearts and character faces onto the HUD panel (they are 3D, see Stage 8) · moving the HUD panel with the adjust grip · in-VR settings · better antialiasing: SMAA in the headset program first, DLAA maybe later (D-028; FSR 3 needs DirectX 12, not possible here) · packaging
 ❌ Won't be done   First-person view, physics wand hands, full-body IK — dropped for good (D-039); tabletop is the only view
-❓ Need from you   Before publishing: a licence for the mod's own code, and a yes before any download is published
+❓ Need from you   Nothing
 🐞 Open bugs   BUG-018 (sev-2): magic selection icon — blue ring confirmed; green ring confirmed (PLAYTEST-8i). BUG-020 (sev-2): game crash, probably while quitting to Windows, open · BUG-013 (sev-1): crash in the game's drawing code — safety net, never fired since · BUG-011 (sev-3): cutscene ghosting — same even clock on the flat screen, needs your check  · BUG-008 (sev-2) + BUG-001 (sev-3): judder — fix built, needs your headset check · BUG-005 (sev-3): the game never asks for rumble — revisit in Stage 8
-▶ Next   You: choose whether to publish 0.9.0 on GitHub, and under which licence.
+▶ Next   0.9.0 published 2026-12-20 as a pre-release under the MIT License (D-053). Optional: PLAYTEST-10a, then 1.0.
 
 ---
 
@@ -141,7 +141,7 @@ Exit: no file editing ever needed. **Closed 2026-12-20** (PLAYTEST-9c).
 ### Stage 10 — Sweep and package
 - [ ] Play the opening hour of Year 1 end to end; left- and right-handed - not confirmed (D-052)
 - [ ] Sim regression suite green; assertions clean
-- [x] Installer, guide, uninstaller, credits: `tools/package.ps1` makes `dist/LegoHarryPotterVR-<version>.zip` (D-051). Not published.
+- [x] Installer, guide, uninstaller, credits: `tools/package.ps1` makes `dist/LegoHarryPotterVR-<version>.zip` (D-051). 0.9.0 published 2026-12-20 (D-053).
 Exit: Phase 1 done. **Closed 2026-12-20 by the user** (D-052), version stays 0.9.0.
 
 ## Phase 2 — First-person: dropped (D-039)
