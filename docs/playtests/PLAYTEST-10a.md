@@ -22,3 +22,4 @@ Finish
 12. Anything you would want changed before calling it finished?
 
 Results:
+2026-12-20 (user): "done, installer works and the opening hour played fine". No session after 09:50 found on this PC (Steam's log, mod logs, saves). User: "Close it anyway" (D-052). Items 3-12 count as not confirmed.

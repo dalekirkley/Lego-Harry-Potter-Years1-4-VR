@@ -251,6 +251,11 @@ Notes: supersampling applies to the headset at once, but the game's own picture 
 ## D-039 — No first-person view, ever (2026-12-14)
 **Decision (user):** "I don't think a first person view will ever work, lose that." Phase 2 (first-person: head on the character, wand hands, gesture casting, IK) is dropped, not deferred. Replaces the "revisit as Phase 2" notes in D-001 and the wand-pointer decision. Tabletop is the whole mod; after Stage 10 the work is polish and bugs only.
 
+## D-052 — Stage 10 closed without a confirmed long playthrough (2026-12-20)
+**Decision (user):** "Close it anyway".
+**Context:** the user reported "installer works and the opening hour played fine", but this PC had no game session, mod log or new save after Claude's own test ended at 09:50. Told so, the user chose to close the stage.
+**So not confirmed:** an hour from a new game, right-handed play, comfort over a long session. The version stays 0.9.0 and the tag is `stage-10-closed`, not `stage-10-pass`. PLAYTEST-10a can still be done any time.
+
 ## D-051 — Installer: a zip with two double-click scripts (2026-12-20)
 **Decision (user):** "Build it" (installer first, then the opening-hour playthrough). Publishing a download needs a separate yes.
 **Decision (Claude):** no installer program: `Install.cmd` / `Uninstall.cmd` start plain PowerShell scripts (`packaging/files`), which need nothing that Windows does not have. Version 0.9.0.

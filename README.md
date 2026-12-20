@@ -15,7 +15,7 @@ You play with motion controllers that work as a gamepad. Cutscenes, menus and sc
 
 ## Status (December 2026)
 
-Version 0.9.0. All planned features are built and have passed headset testing. What's left is a longer playthrough (Stage 10) before version 1.0.
+Version 0.9.0. All planned stages are closed and the features have passed headset tests. A long playthrough from a new game and right-handed play have not been confirmed yet.
 
 **Working, tested in the headset**
 - Stereo 3D picture at the headset's refresh rate, with the stutter and judder fixed.
